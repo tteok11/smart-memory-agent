@@ -51,9 +51,9 @@ export default function JellySea({ feedSignal }) {
     const texChew1 = loadTex('/assets/cat_chew_1.png') // >< 眼张嘴（咀嚼 A）
     const texChew2 = loadTex('/assets/cat_chew_2.png') // 闭眼 w 嘴（咀嚼 B）
     const cat = new THREE.Sprite(new THREE.SpriteMaterial({ map: texIdle, transparent: true }))
-    // 背景亮度 ~220/255，猫贴图平均只有 ~187：给材质一个 >1 的颜色乘数把猫提亮，
-    // 让它和薄荷背景一样通透（略偏暖，保住奶油色的毛发感）
-    cat.material.color.setRGB(1.32, 1.29, 1.26)
+    // 瑞士卷配色（粉身棕耳）按原色渲染：只留极小的整体提亮，
+    // 之前的 1.32x 是给旧奶油色贴图用的，会把粉色洗淡
+    cat.material.color.setRGB(1.08, 1.07, 1.05)
     const CAT_SCALE = 10.3     // 与原果冻海版一致，保证名牌/能量条/气泡位置不动
     const CAT_BASE = 5.3
     const MOUTH_OFFSET = -2.07 // 嘴巴相对猫 sprite 中心的纵向偏移
