@@ -9,8 +9,8 @@
 
 body {
   margin: 0;
-  /* 苹方（中国大陆简体中文）优先；Windows 没有苹方时回退到微软雅黑 */
-  font-family: 'PingFang SC', 'PingFang TC', -apple-system, 'Microsoft YaHei', '微软雅黑', 'Helvetica Neue', Arial, sans-serif;
+  /* 与截图版一致的字体栈：Latin 用 Segoe UI，中文 Windows 下微软雅黑 / Mac 下苹方 */
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-weight: 400;
   background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf4 100%);
   min-height: 100vh;
@@ -377,7 +377,9 @@ body {
 }
 
 .cloud-text {
-  font-size: inherit;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  font-weight: 400;
   line-height: 1.75;
   color: #3c4a56;
   width: 100%;            /* 撑满气泡内宽，避免短句被 flex 居中 */
@@ -438,6 +440,7 @@ body {
   font-weight: 400;
   line-height: 1.75;
   color: #3c4a56;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.6) transparent;
 }
@@ -532,18 +535,9 @@ body {
   pointer-events: none;
 }
 
-/* 内侧的小气泡（视频里大气泡内还裹着一颗小的） */
+/* 气泡保持干净的单层水膜：不再叠加内侧小气泡 */
 .soap-bubble::after {
-  content: '';
-  position: absolute;
-  right: 20%;
-  bottom: 24%;
-  width: 26%;
-  height: 26%;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.05) 70%);
-  pointer-events: none;
+  content: none;
 }
 
 /* 对话气泡：颜色更深、更实（保证文字可读），仍保留肥皂泡的弧光 */
