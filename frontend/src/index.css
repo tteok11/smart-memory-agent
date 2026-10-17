@@ -429,16 +429,17 @@ body {
 }
 
 /* 内层滚动容器：长消息在这里滚，短消息时高度等于内容。
-   字体参数与呼噜呼噜的回复（.cloud-text）完全一致 */
+   字号比回复小一号（14px vs 15px）：用户气泡本来就小，同字号会显得字更大 */
 .user-bubble-scroll {
   min-height: 0;
+  max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   white-space: pre-wrap;   /* 保留用户自己敲的换行 */
   padding-right: 2px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 400;
-  line-height: 1.75;
+  line-height: 1.7;
   color: #3c4a56;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   scrollbar-width: thin;
@@ -567,10 +568,12 @@ body {
   animation: floatIn 0.35s ease-out;
 }
 
-/* 圆内文字的布局容器：取内接区域，居中 */
+/* 圆内文字的布局容器：绝对居中，宽高由 JS 按「距圆边 ≥0.8cm」算好后内联给出 */
 .chat-bubble-inner {
   position: absolute;
-  inset: 13%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -580,6 +583,12 @@ body {
   max-width: 100%;
   min-height: 0;
 }
+
+/* 纯展示性的浮层不参与点击：让下面的装饰气泡能正常点爆/拖动 */
+.ui-pass { pointer-events: none; }
+/* 排版用的大容器放行点击，交互只落在它内部真正的控件上 */
+.ui-pass-through { pointer-events: none; }
+.ui-pass-through .sea-input-wrap { pointer-events: auto; }
 
 /* 可拖动的对话气泡 */
 .soap-bubble.is-draggable { cursor: grab; touch-action: none; }
@@ -591,7 +600,7 @@ body {
 @keyframes bubblePop {
   0%   { transform: scale(1);    opacity: 1; }
   30%  { transform: scale(1.06); opacity: 1; }
-  100% { transform: scale(0.86); opacity: 0; }
+  100% { transform: scale(0.86); opacity: 0; visibility: hidden; }
 }
 .bubble-pop {
   animation: bubblePop 0.15s ease-out forwards !important;

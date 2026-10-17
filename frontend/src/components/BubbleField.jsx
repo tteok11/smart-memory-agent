@@ -16,12 +16,13 @@ const POP_RESPAWN_MIN = 2200 // 爆破后重生等待（ms）
 const POP_RESPAWN_MAX = 4200
 
 // ---- 台球式手感参数 ----
-const FRICTION = 320       // 恒定摩擦减速度 px/s²（看得见「慢慢停下」这一段）
-const DRAG = 0.75          // 线性阻尼（速度越快掉得越多，像在介质里）
+// 摩擦偏轻：撞开后会滑得比较远、慢慢收住，而不是一碰就「粘」在原地（此前 320 太沉）
+const FRICTION = 150       // 恒定摩擦减速度 px/s²
+const DRAG = 0.5           // 线性阻尼（速度越快掉得越多，像在介质里）
 const RESTITUTION = 0.86   // 碰撞恢复系数：撞完留一点势能，不是完全弹开
 const WALL_BOUNCE = 0.45   // 撞墙损失更多
 const MAX_SPEED = 900      // 速度上限，避免穿透
-const STOP_SPEED = 3       // 低于这个速度直接判定停下，不会永远蠕动
+const STOP_SPEED = 2.5     // 低于这个速度直接判定停下，不会永远蠕动
 
 // 生成一颗气泡的物理数据
 function makeBubble(w, h, r) {
@@ -269,9 +270,9 @@ function BubbleField({ count = 15 }) {
       if (quick && d.moved < 8) {
         pop(d.i)
       } else {
-        // 甩出去的惯性做较多衰减：大气泡有分量，不会一甩就飞出屏幕
+        // 甩出去的惯性保留多一点，滑行更远、更轻快（摩擦已在 tick 里连续衰减）
         const b = physRef.current[d.i]
-        if (b) { b.vx *= 0.45; b.vy *= 0.45 }
+        if (b) { b.vx *= 0.72; b.vy *= 0.72 }
       }
     }
 
@@ -328,24 +329,25 @@ function BubbleField({ count = 15 }) {
       spawnBurst(b ? b.x : 0, b ? b.y : 0, r)
       const wait = POP_RESPAWN_MIN + Math.random() * (POP_RESPAWN_MAX - POP_RESPAWN_MIN)
       setTimeout(() => {
+        // 兜底：清掉场上可能残留的爆破节点（后台标签页 setTimeout 漂移时会滞留）
+        wrap.querySelectorAll('.bubble-burst').forEach(n => n.remove())
+        const r = el.offsetWidth / 2 || MIN_R
+        const spot = findSpawnSpot(r, i)
+        const nb = makeBubble(stage.w, stage.h, r)
+        nb.x = spot.x
+        nb.y = spot.y
+        physRef.current[i] = nb
+        // 先落位再显示，避免闪回旧位置
+        const slot = slotRefs.current[i]
+        if (slot) slot.style.transform = `translate3d(${nb.x - r}px, ${nb.y - r}px, 0)`
+        // 同一帧内完成「撤掉爆破动画 -> 回流 -> 挂上重生动画」。
+        // 旧实现中间隔了 60ms，那几帧气泡会以不透明度 1 闪回原位 —— 就是看到的「很淡的残影」
         el.classList.remove('bubble-pop')
-        el.dataset.phase = 'gone'
-        // 稍后在画面最空的地方以弹出动画重生
-        setTimeout(() => {
-          const r = el.offsetWidth / 2 || MIN_R
-          const spot = findSpawnSpot(r, i)
-          const nb = makeBubble(stage.w, stage.h, r)
-          nb.x = spot.x
-          nb.y = spot.y
-          physRef.current[i] = nb
-          // 先落位再显示，避免闪回旧位置
-          const slot = slotRefs.current[i]
-          if (slot) slot.style.transform = `translate3d(${nb.x - r}px, ${nb.y - r}px, 0)`
-          el.dataset.phase = 'alive'
-          el.classList.add('bubble-spawn')
-          const clear = () => { el.classList.remove('bubble-spawn'); el.removeEventListener('animationend', clear) }
-          el.addEventListener('animationend', clear)
-        }, 60)
+        void el.offsetWidth
+        el.dataset.phase = 'alive'
+        el.classList.add('bubble-spawn')
+        const clear = () => { el.classList.remove('bubble-spawn'); el.removeEventListener('animationend', clear) }
+        el.addEventListener('animationend', clear)
       }, wait)
     }
 
@@ -403,6 +405,7 @@ function BubbleField({ count = 15 }) {
       bridge.applyPush = null
       cancelAnimationFrame(rafId)
       ro.disconnect()
+      wrap.querySelectorAll('.bubble-burst').forEach(n => n.remove())
       wrap.removeEventListener('pointerdown', onPointerDown)
       wrap.removeEventListener('pointermove', onPointerMove)
       wrap.removeEventListener('pointerup', onPointerUp)

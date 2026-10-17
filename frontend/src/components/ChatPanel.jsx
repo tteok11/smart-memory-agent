@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import JellySea from './JellySea'
 import BubbleField from './BubbleField'
 import bridge from './bubbleBridge'
@@ -60,17 +60,70 @@ async function consumeSSE(res, onEvent) {
   }
 }
 
+// ================= 气泡几何 =================
+// 文本与气泡边缘的最小距离：0.8cm（96dpi 下 ≈ 30.2px）
+const EDGE_PAD = 30.24
+// 气泡直径的绝对上限（再往上就该滚动了）
+const MAX_DIA = 560
+// 文本排版宽度上限
+const USER_MAX_TEXT_W = () => Math.min(300, window.innerWidth * 0.34)
+const REPLY_MAX_TEXT_W = () => Math.min(340, window.innerWidth * 0.4)
+
+const FONT_STACK = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+// 用户消息字号比回复小一号：用户气泡本来就小，同字号在视觉上会显大
+const FONT_USER = `400 14px/1.7 ${FONT_STACK}`
+const FONT_REPLY = `400 15px/1.75 ${FONT_STACK}`
+
+// 离屏测量文本的自然宽高（和真实渲染同样的字体参数）
+let _measurer = null
+function measureText(text, fontCss, maxW) {
+  if (!_measurer) {
+    _measurer = document.createElement('div')
+    _measurer.style.cssText =
+      'position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;'
+    document.body.appendChild(_measurer)
+  }
+  const el = _measurer
+  el.style.font = fontCss
+  // 第一遍：不换行，量最长一行的自然宽度
+  el.style.width = 'auto'
+  el.style.whiteSpace = 'pre'
+  el.style.wordBreak = 'normal'
+  el.textContent = text || ' '
+  const line = Math.ceil(el.getBoundingClientRect().width)
+  const w = Math.min(Math.max(line, 48), maxW)
+  // 第二遍：按这个宽度换行，量总高度
+  el.style.whiteSpace = 'pre-wrap'
+  el.style.wordBreak = 'break-word'
+  el.style.width = `${w}px`
+  const h = Math.max(Math.ceil(el.getBoundingClientRect().height), 24)
+  return { w, h }
+}
+
+// 由文本宽高推出圆形气泡的直径与内接文本框：
+// 保证文本框四个角到圆边的距离恒 ≥ EDGE_PAD（文本框半对角线 + pad ≤ 半径）
+function fitBubbleGeometry(w0, h0, pad, capPx, minDia = 150) {
+  const need = Math.hypot(w0 / 2, h0 / 2)         // 文本框半对角线
+  const dia = Math.min(Math.max(2 * (need + pad), minDia), capPx)
+  const halfDiag = Math.max(30, dia / 2 - pad)    // 留给文本框的半对角线预算
+  // 只有直径被封顶（预算不够）时才压窄宽度，再由对角线约束给出最大高度（超出就滚动）
+  const w = need > halfDiag ? Math.min(w0, Math.max(60, 1.9 * halfDiag)) : w0
+  const hMax = 2 * Math.sqrt(Math.max(0, halfDiag * halfDiag - (w / 2) ** 2))
+  const h = Math.min(h0, hMax)
+  return { dia: Math.round(dia), w: Math.round(w), h: Math.round(Math.max(h, 24)) }
+}
+
 /**
  * ChatBubble —— 对话用的肥皂泡（比装饰气泡更深、更实）
- * - 圆形气泡：直径随文字长度分档，长文本在圆内滚动
- * - draggable=true 时可以拖走，拖动沿途会撞开装饰气泡，松手 0.2 秒后用 2 秒缓动飘回原位
+ * - 直径随文本内容自动伸缩：文本框四角到气泡边缘恒 ≥ 0.8cm
+ * - 到达最大直径后文本转为圆内滚动
+ * - draggable=true 时可拖走，拖动沿途会撞开装饰气泡，松手 0.2 秒后用 2 秒缓动飘回原位
  */
-function ChatBubble({ diameter, style, className = '', draggable = false, onScrollTip, children }) {
+function ChatBubble({ text, font, maxTextW, extraH = 0, style, className = '', draggable = false, children }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
   const dragInfo = useRef(null)
   const snapTimer = useRef(null)
-  const elRef = useRef(null)
 
   const onPointerDown = (e) => {
     if (!draggable || e.button !== 0) return
@@ -93,7 +146,7 @@ function ChatBubble({ diameter, style, className = '', draggable = false, onScro
     const vx = (e.clientX - d.lastX) / dt
     const vy = (e.clientY - d.lastY) / dt
     d.lastX = e.clientX; d.lastY = e.clientY; d.lastT = now
-    bridge.applyPush?.(e.clientX, e.clientY, diameter / 2, vx, vy)
+    bridge.applyPush?.(e.clientX, e.clientY, parseFloat(e.currentTarget.style.width) / 2, vx, vy)
   }
   const onPointerUp = () => {
     if (!dragInfo.current) return
@@ -105,16 +158,26 @@ function ChatBubble({ diameter, style, className = '', draggable = false, onScro
   }
   useEffect(() => () => clearTimeout(snapTimer.current), [])
 
+  const geo = useMemo(
+    () => {
+      const { w, h } = measureText(text, font, maxTextW())
+      const cap = Math.round(Math.min(MAX_DIA, window.innerHeight * 0.72, window.innerWidth * 0.46))
+      return fitBubbleGeometry(w, h + extraH, EDGE_PAD, cap)
+    },
+    [text, font, maxTextW, extraH],
+  )
+
   return (
     <div
-      ref={elRef}
       className={`soap-bubble soap-bubble--chat ${className} ${draggable ? 'is-draggable' : ''}`}
       style={{
-        width: `min(${diameter}px, 72vh, 46vw)`,
-        height: `min(${diameter}px, 72vh, 46vw)`,
+        width: `${geo.dia}px`,
+        height: `${geo.dia}px`,
         transform: `translate(${offset.x}px, ${offset.y}px)`,
-        // 拖动时跟手；松手 0.2 秒后用 2s 的缓动慢慢飘回去
-        transition: dragging ? 'none' : 'transform 2s cubic-bezier(0.3, 0.75, 0.35, 1)',
+        // 拖动时跟手；松手 0.2 秒后用 2s 的缓动慢慢飘回去；尺寸变化平滑过渡
+        transition: dragging
+          ? 'none'
+          : 'transform 2s cubic-bezier(0.3, 0.75, 0.35, 1), width 0.45s ease, height 0.45s ease',
         ...style,
       }}
       onPointerDown={onPointerDown}
@@ -122,7 +185,10 @@ function ChatBubble({ diameter, style, className = '', draggable = false, onScro
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      {children}
+      {/* 内接文本框：绝对居中，宽高由几何公式给出，保证距圆边 ≥ 0.8cm */}
+      <div className="chat-bubble-inner" style={{ width: `${geo.w}px`, height: `${geo.h}px` }}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -231,23 +297,9 @@ function ChatPanel({ messages, setMessages }) {
     }
   }
 
-  // 气泡直径随文字长度分档（圆形气泡，长文本圆内滚动）
   const userText = lastUser || ''
-  const userDia = !userText ? 0
-    : userText.length <= 10 ? 150
-      : userText.length <= 30 ? 215
-        : userText.length <= 70 ? 285
-          : 350
-
   const replyText = lastReply?.content || ''
-  const n = replyText.length
-  const replyDia = !n ? 300
-    : n <= 14 ? 280
-      : n <= 45 ? 360
-        : n <= 100 ? 440
-          : 520
-  // 圆内文字区的可用高度：圆的内接区域 ≈ 直径的 0.62
-  const replyTextMaxH = Math.round(Math.min(replyDia, window.innerHeight * 0.72, window.innerWidth * 0.46) * 0.62)
+  const hasMemory = !!(lastReply?.memory && lastReply.memory !== '无新记忆')
 
   return (
     <div className="ocean-stage">
@@ -259,7 +311,7 @@ function ChatPanel({ messages, setMessages }) {
       <JellySea feedSignal={feedSignal} />
 
       {/* 能量条（圆角胶囊滑杆风，百分比在上，居中悬于猫头顶正上方；满格变梦幻蓝紫） */}
-      <div className="absolute z-20 energy-panel" style={{ left: '38.7%', top: '4.5%', transform: 'translateX(-50%)' }}>
+      <div className="absolute z-20 energy-panel ui-pass" style={{ left: '38.7%', top: '4.5%', transform: 'translateX(-50%)' }}>
         <span className="energy-num">{energy}%</span>
         <div className={`energy-bar${energy >= 100 ? ' is-full' : ''}`}>
           <div className="energy-fill" style={{ width: `${energy}%` }}>
@@ -276,7 +328,7 @@ function ChatPanel({ messages, setMessages }) {
 
       {/* 记忆 toast */}
       {memoryToast && (
-        <div className="absolute top-5 right-4 z-20 memory-toast">
+        <div className="absolute top-5 right-4 z-20 memory-toast ui-pass">
           🧠 {memoryToast}
         </div>
       )}
@@ -285,61 +337,61 @@ function ChatPanel({ messages, setMessages }) {
       {lastUser && (
         <ChatBubble
           draggable
-          diameter={userDia}
+          text={userText}
+          font={FONT_USER}
+          maxTextW={USER_MAX_TEXT_W}
           className="user-chat-bubble"
           style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 2 }}
         >
-          <div className="chat-bubble-inner">
-            <div
-              ref={userBubbleRef}
-              className="user-bubble-scroll"
-              onScroll={syncBubbleTip}
-            >
-              {lastUser}
-            </div>
-            {userBubbleTip && <span className="user-bubble-fade" aria-hidden="true" />}
+          <div
+            ref={userBubbleRef}
+            className="user-bubble-scroll"
+            style={{ maxHeight: '100%' }}
+            onScroll={syncBubbleTip}
+          >
+            {lastUser}
           </div>
+          {userBubbleTip && <span className="user-bubble-fade" aria-hidden="true" />}
         </ChatBubble>
       )}
 
       {/* 猫名牌：贴在猫脚下方 */}
-      <div className="absolute z-20 cat-name-tag" style={{ left: '38.7%', top: '72%', transform: 'translateX(-50%)' }}>
+      <div className="absolute z-20 cat-name-tag ui-pass" style={{ left: '38.7%', top: '72%', transform: 'translateX(-50%)' }}>
         <span className="cat-name-paw">🐾</span> 呼噜呼噜
       </div>
 
       {/* 思维泡尾巴：固定尺寸、固定位置（猫右眼 -> 气泡 的引导），不随气泡变化 */}
-      <span className="cloud-tail cloud-tail-1" />
-      <span className="cloud-tail cloud-tail-2" />
+      <span className="cloud-tail cloud-tail-1 ui-pass" />
+      <span className="cloud-tail cloud-tail-2 ui-pass" />
 
       {/* 猫回复：肥皂泡（可拖动、会撞开装饰气泡、0.2 秒后慢慢飘回；长文本圆内滚动） */}
       <ChatBubble
         draggable
-        diameter={replyDia}
+        text={replyText || (loading ? '…' : '跟呼噜呼噜说说话吧～')}
+        font={FONT_REPLY}
+        maxTextW={REPLY_MAX_TEXT_W}
+        extraH={hasMemory ? 44 : 0}
         style={{ position: 'absolute', left: '54%', top: '11%', zIndex: 2 }}
       >
-        <div className="chat-bubble-inner">
-          <div className="cloud-text" style={{ maxHeight: `${replyTextMaxH}px` }}>
-            {lastReply?.content ? (
-              <>
-                {lastReply.content.replace(/\*\*/g, '').replace(/^#+\s/gm, '')}
-                {loading && <span className="stream-caret" />}
-              </>
-            ) : loading ? (
-              <span className="inline-flex gap-1 justify-center py-2">
-                <i className="typing-dot" /><i className="typing-dot" /><i className="typing-dot" />
-              </span>
-            ) : (
-              '跟呼噜呼噜说说话吧～'
-            )}
-            {lastReply?.memory && lastReply.memory !== '无新记忆' && (
-              <p className="float-bubble-memory">🧠 {lastReply.memory}</p>
-            )}
-          </div>
+        <div className="cloud-text" style={{ maxHeight: '100%' }}>
+          {lastReply?.content ? (
+            <>
+              {lastReply.content.replace(/\*\*/g, '').replace(/^#+\s/gm, '')}
+              {loading && <span className="stream-caret" />}
+            </>
+          ) : loading ? (
+            <span className="inline-flex gap-1 justify-center py-2">
+              <i className="typing-dot" /><i className="typing-dot" /><i className="typing-dot" />
+            </span>
+          ) : (
+            '跟呼噜呼噜说说话吧～'
+          )}
+          {hasMemory && <p className="float-bubble-memory">🧠 {lastReply.memory}</p>}
         </div>
       </ChatBubble>
 
-      {/* 输入区 + 小贴士 */}
-      <div className="absolute inset-x-0 bottom-5 z-20 px-6">
+      {/* 输入区 + 小贴士（整条只是排版容器，空白处不挡气泡的点击/拖拽） */}
+      <div className="absolute inset-x-0 bottom-5 z-20 px-6 ui-pass-through">
         <div className="max-w-2xl mx-auto sea-input-wrap">
           <textarea
             value={input}
