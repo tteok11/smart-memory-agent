@@ -3,23 +3,26 @@ import { useEffect, useRef } from 'react'
 /**
  * 快递防震气泡膜：铺满舞台的一层透明气泡，点击/划过可以「按破」，模拟现实捏气泡膜的解压感。
  * - 透明材质：偏白，薄荷背景能透出来（参考用户提供的透明气泡膜实拍图）
- * - 排列：六角错排、圆圈几乎相切（同参考图）
- * - 单个气泡直径 = 「跟呼噜呼噜说说话吧～」占位气泡的直径（213px）
+ * - 排列：六角错排；气泡之间留 0.3cm 间距；半径比占位气泡小 0.5cm
  * - 图层只高于背景（z 0），装饰泡/猫/对话气泡/输入区全在它之上
  * - 已破的气泡留下瘪掉的褶皱痕迹，过一阵子会慢慢重新鼓起来
  * - 按破时有轻微的「啵」声（WebAudio 合成，无外部资源）
  */
 
-const DIA = 213                                  // 气泡直径（与模型对话占位气泡一致）
-const R = DIA / 2
-const PITCH = Math.round(DIA * 0.97)             // 相邻气泡中心距：几乎相切
-const ROW_H = Math.round(PITCH * 0.866)          // 六角错排的行距
+const CM = 37.795                                 // 96dpi 下 1cm 的 CSS 像素数
+const BASE_DIA = 213                              // 基准：模型对话占位气泡的直径
+const GAP = 0.3 * CM                              // 气泡之间的间距 0.3cm
+const R = BASE_DIA / 2 - 0.5 * CM                 // 半径比占位气泡小 0.5cm
+const PITCH = Math.round(2 * R + GAP)             // 相邻气泡中心距 = 直径 + 间距
+const ROW_H = Math.round(PITCH * 0.866)           // 六角错排的行距（对角间距与横向一致）
 const RESPAWN_MIN = 26000
 const RESPAWN_MAX = 52000
+const REFILL_DUR = 700                            // 整版重铺（从中部向外鼓起来）的时长
+const REFILL_DELAY = 650                          // 最后一颗捏完到开始重铺的停顿
 
 function makeSprite(draw) {
   const s = document.createElement('canvas')
-  const size = (DIA + 14) * 2      // 2x 采样保证清晰
+  const size = (2 * R + 14) * 2      // 2x 采样保证清晰
   s.width = s.height = size
   draw(s.getContext('2d'), size / 2, size / 2)
   return s
@@ -33,8 +36,10 @@ export default function BubbleWrap() {
     const ctx = canvas.getContext('2d')
     let cols = 0
     let rows = 0
+    let reachable = 0        // 画布内实际点得到的气泡数（错排补的屏外格不算）
     let popped = new Map()   // index -> 破掉的时刻
     let anims = []           // 正在播放的按破动画 {x, y, t0}
+    let refill = null        // 整版重铺动画 {t0, order}
     let raf = 0
     let pressed = false
     let lastX = -1e9
@@ -87,6 +92,12 @@ export default function BubbleWrap() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       cols = Math.ceil(w / PITCH) + 1      // 错排行会向右多出半格
       rows = Math.ceil(h / ROW_H) + 1
+      // 统计画布内实际存在（点得到）的气泡数，供「全部捏扁 → 重铺」判断
+      reachable = 0
+      for (let i = 0; i < cols * rows; i++) {
+        const c = cellCenter(i)
+        if (c.x >= 0 && c.x <= w && c.y >= 0 && c.y <= h) reachable++
+      }
       draw()
     }
 
@@ -102,20 +113,31 @@ export default function BubbleWrap() {
 
     const draw = () => {
       ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
-      const size = DIA + 14
+      const size = 2 * R + 14
       const now = performance.now()
-      // 完好的
-      for (let i = 0; i < cols * rows; i++) {
-        if (popped.has(i)) continue
-        const { x, y } = cellCenter(i)
-        ctx.drawImage(aliveSprite, x - size / 2, y - size / 2, size, size)
+      const total = cols * rows
+      // 整版被捏扁后的重铺：从中部向外一浪鼓起来
+      let rank = null
+      if (refill) {
+        const k = (now - refill.t0) / REFILL_DUR
+        if (k >= 1) refill = null
+        else {
+          rank = new Map()
+          refill.order.forEach((idx, n) => rank.set(idx, n))
+        }
       }
-      // 破掉的（褶皱）
-      for (const [i, t] of popped) {
-        const age = now - t
-        if (age > RESPAWN_MAX) continue    // 交给 respawn 循环处理
+      for (let i = 0; i < total; i++) {
+        let alive = !popped.has(i)
+        let scale = 1
+        if (rank) {
+          const revealAt = (rank.get(i) / total) * REFILL_DUR
+          const age = now - refill.t0 - revealAt
+          alive = age >= 0
+          if (alive) scale = age < 220 ? 0.8 + 0.2 * (age / 220) : 1
+        }
         const { x, y } = cellCenter(i)
-        ctx.drawImage(flatSprite, x - size / 2, y - size / 2, size, size)
+        const s = size * scale
+        ctx.drawImage(alive ? aliveSprite : flatSprite, x - s / 2, y - s / 2, s, s)
       }
       // 按破动画：一圈亮环快速扩散 + 高光塌陷
       anims = anims.filter(a => now - a.t0 < 190)
@@ -127,19 +149,34 @@ export default function BubbleWrap() {
         ctx.strokeStyle = `rgba(224,246,240,${0.4 * (1 - k)})`
         ctx.beginPath(); ctx.arc(a.x, a.y, R * (0.4 + 1.3 * k), 0, Math.PI * 2); ctx.stroke()
       }
-      // 重新鼓起动画：从瘪片渐变成完整气泡
     }
 
     const tick = () => {
-      if (anims.length) { draw(); raf = requestAnimationFrame(tick); return }
       draw()
+      if (anims.length || refill) { raf = requestAnimationFrame(tick); return }
       raf = 0
     }
     const requestDraw = () => { if (!raf) raf = requestAnimationFrame(tick) }
 
+    // 全部捏扁 → 稍等片刻后整版重新鼓起来（从中部向外扩散）
+    const startRefill = () => {
+      const total = cols * rows
+      const cx = canvas.clientWidth / 2
+      const cy = canvas.clientHeight / 2
+      const order = Array.from({ length: total }, (_, i) => i)
+        .sort((a, b) => {
+          const ca = cellCenter(a)
+          const cb = cellCenter(b)
+          return Math.hypot(ca.x - cx, ca.y - cy) - Math.hypot(cb.x - cx, cb.y - cy)
+        })
+      popped.clear()
+      refill = { t0: performance.now(), order }
+      requestDraw()
+    }
+
     // 重新鼓起：把破了很久的气泡悄悄复原
     const respawnTimer = setInterval(() => {
-      if (!popped.size) return
+      if (!popped.size || refill) return
       const now = performance.now()
       let changed = false
       for (const [i, t] of popped) {
@@ -188,7 +225,9 @@ export default function BubbleWrap() {
       return bestD <= R ? best : -1
     }
 
+    let refillTimer = 0
     const popAt = (x, y) => {
+      if (refill) return
       const i = cellAt(x, y)
       if (i < 0 || popped.has(i)) return
       popped.set(i, performance.now())
@@ -196,6 +235,11 @@ export default function BubbleWrap() {
       anims.push({ x: cx, y: cy, t0: performance.now() })
       playPop()
       requestDraw()
+      // 一整版都被捏扁了：停顿一下再整版重铺，可以一直捏下去
+      if (reachable && popped.size >= reachable) {
+        clearTimeout(refillTimer)
+        refillTimer = setTimeout(startRefill, REFILL_DELAY)
+      }
     }
 
     const onPointerDown = (e) => {
@@ -231,6 +275,7 @@ export default function BubbleWrap() {
 
     return () => {
       clearInterval(respawnTimer)
+      clearTimeout(refillTimer)
       ro.disconnect()
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointermove', onPointerMove)
