@@ -390,8 +390,10 @@ body {
   max-height: 100%;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;   /* 隐藏滚动条：内容宽度与 JS 测量值保持一致（滚轮仍可滚） */
   pointer-events: auto;
 }
+.cloud-text::-webkit-scrollbar { display: none; }
 
 /* 流式输出时的光标：回复还在往里写 */
 @keyframes caret-blink {
@@ -429,29 +431,23 @@ body {
 }
 
 /* 内层滚动容器：长消息在这里滚，短消息时高度等于内容。
-   字号比回复小一号（14px vs 15px）：用户气泡本来就小，同字号会显得字更大 */
+   字号比回复小一号（14px vs 15px）：用户气泡本来就小，同字号会显得字更大。
+   滚动条隐藏（滚轮仍可滚，下面有渐隐提示）：内容宽度才能和 JS 测量值完全一致，
+   否则滚动条/内边距挤掉几个像素，末尾的字会被折到下一行 */
 .user-bubble-scroll {
   min-height: 0;
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;           /* Firefox */
   white-space: pre-wrap;   /* 保留用户自己敲的换行 */
-  padding-right: 2px;
   font-size: 14px;
   font-weight: 400;
   line-height: 1.7;
   color: #3c4a56;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.6) transparent;
 }
-.user-bubble-scroll::-webkit-scrollbar { width: 6px; }
-.user-bubble-scroll::-webkit-scrollbar-track { background: transparent; }
-.user-bubble-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.55);
-  border-radius: 999px;
-}
-.user-bubble-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.85); }
+.user-bubble-scroll::-webkit-scrollbar { display: none; }
 
 /* 底下还有内容时的渐隐提示（滚到底自动消失） */
 .user-bubble-fade {
@@ -566,6 +562,16 @@ body {
     inset 0 0 22px rgba(255, 255, 255, 0.8),
     0 10px 32px rgba(60, 160, 140, 0.2);
   animation: floatIn 0.35s ease-out;
+}
+
+/* 用户小气泡：底色改成实心白，去掉压在文字后面的奶白雾面和彩色弧光
+   （气泡小、字号小，半透明弧光会让内容发花看不清），只在边缘留一点弧光的暗示 */
+.user-chat-bubble {
+  background:
+    radial-gradient(30% 30% at 18% 12%, rgba(94, 214, 187, 0.30), rgba(94, 214, 187, 0) 70%),
+    radial-gradient(26% 26% at 84% 14%, rgba(255, 175, 210, 0.26), rgba(255, 175, 210, 0) 70%),
+    radial-gradient(30% 30% at 80% 84%, rgba(196, 140, 235, 0.26), rgba(196, 140, 235, 0) 70%),
+    linear-gradient(#ffffff, #ffffff);
 }
 
 /* 圆内文字的布局容器：绝对居中，宽高由 JS 按「距圆边 ≥0.8cm」算好后内联给出 */
