@@ -65,7 +65,7 @@ function KnowledgePanel() {
     <div className="h-full overflow-y-auto px-6 py-6 max-w-4xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-lg font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">知识库</h2>
+          <h2 className="text-lg font-normal bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">知识库</h2>
           <p className="text-sm text-slate-400 mt-1">
             共 {items.length} 条知识，对话时会自动检索相关内容
           </p>
@@ -80,7 +80,7 @@ function KnowledgePanel() {
 
       {/* 添加新知识 */}
       <div className="glass-card rounded-xl p-5 mb-6">
-        <label className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2 block">添加新知识</label>
+        <label className="text-xs font-normal text-slate-500 uppercase tracking-wider mb-2 block">添加新知识</label>
         <textarea
           value={newText}
           onChange={(e) => setNewText(e.target.value)}
@@ -91,7 +91,7 @@ function KnowledgePanel() {
         <button
           onClick={addKnowledge}
           disabled={adding || !newText.trim()}
-          className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-lg text-sm font-medium hover:shadow-lg hover:shadow-emerald-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none transition-all duration-200"
+          className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-lg text-sm font-normal hover:shadow-lg hover:shadow-emerald-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none transition-all duration-200"
         >
           {adding ? '添加中...' : '添加到知识库'}
         </button>

@@ -17,7 +17,7 @@ const POP_RESPAWN_MAX = 4200
 
 // 生成一颗气泡的物理数据
 function makeBubble(w, h, r) {
-  const speed = 6 + Math.random() * 14
+  const speed = 2.5 + Math.random() * 7   // 漂得慢一点，看着有分量
   const dir = Math.random() * Math.PI * 2
   return {
     x: r + Math.random() * (w - r * 2),
@@ -25,7 +25,7 @@ function makeBubble(w, h, r) {
     vx: Math.cos(dir) * speed,
     vy: Math.sin(dir) * speed,
     phase: Math.random() * Math.PI * 2,
-    bobAmp: 4 + Math.random() * 8,   // 每颗气泡有自己的呼吸浮动幅度
+    bobAmp: 3 + Math.random() * 5,   // 每颗气泡有自己的呼吸浮动幅度
   }
 }
 
@@ -87,6 +87,12 @@ function BubbleField({ count = 15 }) {
         // 轻微的呼吸浮动叠加在速度上，让静止时也是活的
         b.x += (b.vx + Math.sin(t * 0.7 + b.phase) * b.bobAmp) * dt
         b.y += (b.vy + Math.cos(t * 0.55 + b.phase * 1.3) * b.bobAmp * 0.7) * dt
+
+        // 水的阻尼：速度按指数衰减，被撞出去的气泡会滑行一段再慢慢停下，
+        // 感觉是「有质量的东西在介质里运动」而不是永动机
+        const damp = Math.exp(-1.4 * dt)
+        b.vx *= damp
+        b.vy *= damp
 
         if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx) }
         if (b.x > stage.w - r) { b.x = stage.w - r; b.vx = -Math.abs(b.vx) }
@@ -203,9 +209,9 @@ function BubbleField({ count = 15 }) {
       if (quick && d.moved < 8) {
         pop(d.i)
       } else {
-        // 甩出去的惯性做一点衰减，避免永远飞个不停
+        // 甩出去的惯性做较多衰减：大气泡有分量，不会一甩就飞出屏幕
         const b = physRef.current[d.i]
-        if (b) { b.vx *= 0.55; b.vy *= 0.55 }
+        if (b) { b.vx *= 0.35; b.vy *= 0.35 }
       }
     }
 

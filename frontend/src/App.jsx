@@ -18,7 +18,7 @@ function App() {
       {/* 顶部导航 - 渐变 */}
       <header className="relative bg-white/80 backdrop-blur-md border-b border-white/40 px-6 py-4 flex items-center justify-between z-10">
         <div className="absolute inset-0 bg-gradient-to-r from-indigo-500/5 via-purple-500/5 to-pink-500/5" />
-        <h1 className="relative text-xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
+        <h1 className="relative text-xl font-normal bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
           ✦ 智能记忆 Agent
         </h1>
         <nav className="relative flex gap-1 bg-slate-100/80 rounded-xl p-1">
@@ -26,7 +26,7 @@ function App() {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+              className={`px-4 py-2 rounded-lg text-sm font-normal transition-all duration-200 ${
                 activeTab === tab.key
                   ? 'bg-white text-indigo-700 shadow-sm'
                   : 'text-slate-500 hover:text-slate-700'

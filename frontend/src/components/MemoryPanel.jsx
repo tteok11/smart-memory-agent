@@ -76,7 +76,7 @@ function MemoryPanel() {
     <div className="h-full overflow-y-auto px-6 py-6 max-w-4xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-lg font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">记忆管理</h2>
+          <h2 className="text-lg font-normal bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">记忆管理</h2>
           <p className="text-sm text-slate-400 mt-1">
             共 {memories.length} 条记忆（{globalMemories.length} 通用 / {conditionalMemories.length} 场景）
           </p>
@@ -104,7 +104,7 @@ function MemoryPanel() {
         <section className="mb-8 animate-fade-in">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
-            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">通用记忆</h3>
+            <h3 className="text-xs font-normal text-slate-500 uppercase tracking-wider">通用记忆</h3>
           </div>
           <div className="space-y-3">
             {globalMemories.map(m => renderCard(m))}
@@ -117,7 +117,7 @@ function MemoryPanel() {
         <section className="animate-fade-in">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-2 h-2 rounded-full bg-amber-500"></div>
-            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">场景记忆</h3>
+            <h3 className="text-xs font-normal text-slate-500 uppercase tracking-wider">场景记忆</h3>
           </div>
           <div className="space-y-3">
             {conditionalMemories.map(m => renderCard(m))}
@@ -150,13 +150,13 @@ function MemoryPanel() {
             <div className="flex gap-2">
               <button
                 onClick={() => saveEdit(m)}
-                className="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg text-xs font-medium hover:shadow-md transition-all"
+                className="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg text-xs font-normal hover:shadow-md transition-all"
               >
                 保存
               </button>
               <button
                 onClick={() => setEditingId(null)}
-                className="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-medium hover:bg-slate-200 transition-colors"
+                className="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-normal hover:bg-slate-200 transition-colors"
               >
                 取消
               </button>
