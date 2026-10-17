@@ -32,3 +32,6 @@ memory.json.*
 # ===== 系统 =====
 .DS_Store
 Thumbs.db
+
+# ===== 本地个人工具（写死了自己的仓库地址，不通用） =====
+推送到GitHub.bat
