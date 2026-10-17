@@ -239,25 +239,14 @@ function ChatPanel({ messages, setMessages }) {
   const replyCapDia = useCallback(() => Math.max(200, Math.round(Math.min(
     MAX_DIA, window.innerWidth * 0.44, window.innerHeight * 0.8))), [])
 
-  // 用户长消息的气泡：内容超出高度上限时内部可滚动，并显示「下面还有」的渐隐提示
+  // 用户长消息的气泡：内容超出高度上限时内部可滚动（不再叠白色渐隐提示）
   const userBubbleRef = useRef(null)
-  const [userBubbleTip, setUserBubbleTip] = useState(false)
 
-  const syncBubbleTip = () => {
-    const el = userBubbleRef.current
-    if (!el) return
-    const moreBelow = el.scrollHeight - el.clientHeight - el.scrollTop > 4
-    setUserBubbleTip(moreBelow)
-  }
-
-  // 换了一条新消息：回到顶部，让人从头读，并重新判断是否有溢出
+  // 换了一条新消息：回到顶部，让人从头读
   useEffect(() => {
     const el = userBubbleRef.current
     if (!el) return
     el.scrollTop = 0
-    syncBubbleTip()
-    window.addEventListener('resize', syncBubbleTip)
-    return () => window.removeEventListener('resize', syncBubbleTip)
   }, [lastUser])
 
   const sendMessage = async () => {
@@ -385,11 +374,9 @@ function ChatPanel({ messages, setMessages }) {
             ref={userBubbleRef}
             className="user-bubble-scroll"
             style={{ maxHeight: '100%' }}
-            onScroll={syncBubbleTip}
           >
             {lastUser}
           </div>
-          {userBubbleTip && <span className="user-bubble-fade" aria-hidden="true" />}
         </ChatBubble>
       )}
 

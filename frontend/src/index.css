@@ -449,28 +449,6 @@ body {
 }
 .user-bubble-scroll::-webkit-scrollbar { display: none; }
 
-/* 底下还有内容时的渐隐提示（滚到底自动消失） */
-.user-bubble-fade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 26px;
-  border-radius: 0 0 999px 999px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95));
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-.user-bubble-fade::after {
-  content: "▾";
-  position: absolute;
-  left: 50%;
-  bottom: 2px;
-  transform: translateX(-50%);
-  font-size: 11px;
-  color: #6fa89d;
-}
-
 /* ============ 薄荷肥皂泡 ============ */
 
 /* 装饰气泡层：覆盖整个对话舞台，气泡各自绝对定位。
