@@ -78,6 +78,7 @@ body {
 /* 薄荷色背景（参考视频底色：清透的浅薄荷绿） */
 .mint-sky {
   background: linear-gradient(180deg, #d8f3ed 0%, #c9ece4 55%, #bfe4da 100%);
+  z-index: 0;
 }
 
 .sea-hint {
@@ -465,12 +466,22 @@ body {
 
 /* ============ 薄荷肥皂泡 ============ */
 
-/* 装饰气泡层：覆盖整个对话舞台，气泡各自绝对定位 */
+/* 装饰气泡层：覆盖整个对话舞台，气泡各自绝对定位。
+   图层顺序（低 -> 高）：背景 0 < 装饰气泡 1 < 对话气泡 2 < 猫 3 < 能量条/名牌/输入区 10+
+   —— 可移动的气泡全部压在猫的下面，不让任何气泡遮住猫。 */
+.ocean-stage { isolation: isolate; }
+
 .bubble-field {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 1;
   overflow: hidden;
+}
+
+/* 猫的 3D 舞台：在气泡之上；画布本身 pointer-events:none，不挡气泡的点击/拖拽 */
+.cat-stage {
+  z-index: 3;
+  pointer-events: none;
 }
 
 /* 肥皂泡基础质感：近乎透明的水膜 + 左上青绿弧光 + 右上粉 + 右下粉紫弧光 + 白描边 */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import JellySea from './JellySea'
 import BubbleField from './BubbleField'
+import bridge from './bubbleBridge'
 
 // 美食 = 养料：不管什么情绪，呼噜呼噜都当饭吃（电子宠物的能量来源）
 // 完整清单在 /assets/food/manifest.json（165+ 张抠好的贴纸），加载失败时回退到内置 5 个
@@ -62,45 +63,58 @@ async function consumeSSE(res, onEvent) {
 /**
  * ChatBubble —— 对话用的肥皂泡（比装饰气泡更深、更实）
  * - 圆形气泡：直径随文字长度分档，长文本在圆内滚动
- * - draggable=true 时可以拖走，松手 3 秒后弹回原位
+ * - draggable=true 时可以拖走，拖动沿途会撞开装饰气泡，松手 3 秒后慢慢飘回原位
  */
 function ChatBubble({ diameter, style, className = '', draggable = false, onScrollTip, children }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
   const dragInfo = useRef(null)
   const snapTimer = useRef(null)
+  const elRef = useRef(null)
 
   const onPointerDown = (e) => {
     if (!draggable || e.button !== 0) return
-    dragInfo.current = { sx: e.clientX - offset.x, sy: e.clientY - offset.y }
+    dragInfo.current = {
+      sx: e.clientX - offset.x, sy: e.clientY - offset.y,
+      lastX: e.clientX, lastY: e.clientY, lastT: performance.now(),
+    }
     setDragging(true)
     clearTimeout(snapTimer.current)
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
   const onPointerMove = (e) => {
-    if (!dragInfo.current) return
-    setOffset({ x: e.clientX - dragInfo.current.sx, y: e.clientY - dragInfo.current.sy })
+    const d = dragInfo.current
+    if (!d) return
+    const nx = e.clientX - d.sx, ny = e.clientY - d.sy
+    setOffset({ x: nx, y: ny })
+    // 把路上的装饰气泡撞开：报出自己此刻的视口位置、半径和速度
+    const now = performance.now()
+    const dt = Math.max(1, now - d.lastT) / 1000
+    const vx = (e.clientX - d.lastX) / dt
+    const vy = (e.clientY - d.lastY) / dt
+    d.lastX = e.clientX; d.lastY = e.clientY; d.lastT = now
+    bridge.applyPush?.(e.clientX, e.clientY, diameter / 2, vx, vy)
   }
   const onPointerUp = () => {
     if (!dragInfo.current) return
     dragInfo.current = null
     setDragging(false)
-    // 3 秒后弹回原位
+    // 3 秒后慢慢飘回原位
     clearTimeout(snapTimer.current)
     snapTimer.current = setTimeout(() => setOffset({ x: 0, y: 0 }), 3000)
   }
   useEffect(() => () => clearTimeout(snapTimer.current), [])
 
-  const still = !dragging && (offset.x !== 0 || offset.y !== 0)
-
   return (
     <div
+      ref={elRef}
       className={`soap-bubble soap-bubble--chat ${className} ${draggable ? 'is-draggable' : ''}`}
       style={{
         width: `min(${diameter}px, 72vh, 46vw)`,
         height: `min(${diameter}px, 72vh, 46vw)`,
         transform: `translate(${offset.x}px, ${offset.y}px)`,
-        transition: dragging ? 'none' : 'transform 0.7s cubic-bezier(0.34, 1.4, 0.5, 1)',
+        // 拖动时跟手；松手后 3 秒到期，用 1.8s 的缓动慢慢飘回去
+        transition: dragging ? 'none' : 'transform 1.8s cubic-bezier(0.3, 0.75, 0.35, 1)',
         ...style,
       }}
       onPointerDown={onPointerDown}
@@ -273,7 +287,7 @@ function ChatPanel({ messages, setMessages }) {
           draggable
           diameter={userDia}
           className="user-chat-bubble"
-          style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 30 }}
+          style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 2 }}
         >
           <div className="chat-bubble-inner">
             <div
@@ -297,10 +311,11 @@ function ChatPanel({ messages, setMessages }) {
       <span className="cloud-tail cloud-tail-1" />
       <span className="cloud-tail cloud-tail-2" />
 
-      {/* 猫回复：肥皂泡（固定位置，不拖动、不可爆破；长文本圆内滚动） */}
+      {/* 猫回复：肥皂泡（可拖动、会撞开装饰气泡、3 秒后慢慢飘回；长文本圆内滚动） */}
       <ChatBubble
+        draggable
         diameter={replyDia}
-        style={{ position: 'absolute', left: '54%', top: '11%', zIndex: 30 }}
+        style={{ position: 'absolute', left: '54%', top: '11%', zIndex: 2 }}
       >
         <div className="chat-bubble-inner">
           <div className="cloud-text" style={{ maxHeight: `${replyTextMaxH}px` }}>

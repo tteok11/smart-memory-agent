@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import bridge from './bubbleBridge'
 
 /**
  * BubbleField —— 薄荷背景上的漂浮肥皂泡
@@ -252,7 +253,35 @@ function BubbleField({ count = 15 }) {
     const ro = new ResizeObserver(onResize)
     ro.observe(wrap)
 
+    // ---------- 物理桥：对话气泡（大气泡）拖动时把路上的装饰气泡撞开 ----------
+    bridge.applyPush = (clientX, clientY, radius, cvx, cvy) => {
+      const rect = wrap.getBoundingClientRect()
+      const px = clientX - rect.left
+      const py = clientY - rect.top
+      for (let i = 0; i < physRef.current.length; i++) {
+        const el = elRefs.current[i]
+        const b = physRef.current[i]
+        if (!el || el.dataset.phase !== 'alive') continue
+        const r = el.offsetWidth / 2 || MIN_R
+        const dx = b.x - px, dy = b.y - py
+        const dist = Math.hypot(dx, dy) || 0.01
+        const min = radius + r
+        if (dist >= min) continue
+        const nx = dx / dist, ny = dy / dist
+        // 位置：整颗推到不相交（大气泡不动，装饰气泡全让路）
+        b.x = px + nx * min
+        b.y = py + ny * min
+        // 速度：继承大气泡速度的撞击分量
+        const rel = cvx * nx + cvy * ny
+        if (rel > 0) {
+          b.vx += nx * rel * 0.9
+          b.vy += ny * rel * 0.9
+        }
+      }
+    }
+
     return () => {
+      bridge.applyPush = null
       cancelAnimationFrame(rafId)
       ro.disconnect()
       wrap.removeEventListener('pointerdown', onPointerDown)

@@ -50,6 +50,9 @@ export default function JellySea({ feedSignal }) {
     const texChew1 = loadTex('/assets/cat_chew_1.png') // >< 眼张嘴（咀嚼 A）
     const texChew2 = loadTex('/assets/cat_chew_2.png') // 闭眼 w 嘴（咀嚼 B）
     const cat = new THREE.Sprite(new THREE.SpriteMaterial({ map: texIdle, transparent: true }))
+    // 背景亮度 ~220/255，猫贴图平均只有 ~187：给材质一个 >1 的颜色乘数把猫提亮，
+    // 让它和薄荷背景一样通透（略偏暖，保住奶油色的毛发感）
+    cat.material.color.setRGB(1.32, 1.29, 1.26)
     const CAT_SCALE = 10.3     // 与原果冻海版一致，保证名牌/能量条/气泡位置不动
     const CAT_BASE = 5.3
     const MOUTH_OFFSET = -2.07 // 嘴巴相对猫 sprite 中心的纵向偏移
@@ -81,16 +84,30 @@ export default function JellySea({ feedSignal }) {
       chewStopTimer = setTimeout(stopChewExpr, duration)
     }
 
-    // ---------- 泡泡池 ----------
-    const bubbleGeo = new THREE.SphereGeometry(0.16, 10, 10)
-    const bubbleMat = new THREE.MeshPhysicalMaterial({
-      color: 0xcdeeff, transparent: true, opacity: 0.45,
-      roughness: 0.05, metalness: 0.15, clearcoat: 1,
+    // ---------- 泡泡池（白色透明小泡：中心近乎全透、边缘一圈白、带一颗高光） ----------
+    const bubbleCanvas = document.createElement('canvas')
+    bubbleCanvas.width = bubbleCanvas.height = 64
+    const bctx = bubbleCanvas.getContext('2d')
+    const grad = bctx.createRadialGradient(32, 32, 5, 32, 32, 30)
+    grad.addColorStop(0, 'rgba(255,255,255,0.05)')
+    grad.addColorStop(0.7, 'rgba(255,255,255,0.18)')
+    grad.addColorStop(0.92, 'rgba(255,255,255,0.85)')
+    grad.addColorStop(1, 'rgba(255,255,255,0.45)')
+    bctx.fillStyle = grad
+    bctx.fillRect(0, 0, 64, 64)
+    bctx.fillStyle = 'rgba(255,255,255,0.95)'
+    bctx.beginPath()
+    bctx.ellipse(22, 20, 8, 5, -0.55, 0, Math.PI * 2)
+    bctx.fill()
+    const bubbleTex = new THREE.CanvasTexture(bubbleCanvas)
+    const bubbleMat = new THREE.MeshBasicMaterial({
+      map: bubbleTex, transparent: true, opacity: 0.9, depthWrite: false,
     })
     const bubbles = []
     const spawnBubbles = (x, y, z, n = 6) => {
       for (let i = 0; i < n; i++) {
-        const m = new THREE.Mesh(bubbleGeo, bubbleMat.clone())
+        // 用 Sprite：永远正对相机，贴图的高光/白边不会被球面扭曲
+        const m = new THREE.Sprite(bubbleMat.clone())
         m.renderOrder = 4
         m.position.set(x + (Math.random() - 0.5) * 1.4, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 1.4)
         const s = 0.5 + Math.random() * 1.1
@@ -172,7 +189,7 @@ export default function JellySea({ feedSignal }) {
         b.mesh.position.x += Math.sin(t * 2.2 + b.phase) * 0.004
         const s = b.mesh.scale.x * (1 + 0.0016)
         b.mesh.scale.set(s, s, s)
-        b.mesh.material.opacity = Math.max(0, 0.45 - age * 0.12)
+        b.mesh.material.opacity = Math.max(0, 0.9 - age * 0.22)
         if (age > 3.6 || b.mesh.position.y > 6) {
           scene.remove(b.mesh)
           b.mesh.material.dispose()
@@ -205,7 +222,7 @@ export default function JellySea({ feedSignal }) {
       ro.disconnect()
       stopChewExpr()
       window.removeEventListener('pointermove', onMouseMove)
-      bubbleGeo.dispose()
+      bubbleTex.dispose()
       bubbleMat.dispose()
       cat.material.map.dispose()
       cat.material.dispose()
@@ -219,5 +236,5 @@ export default function JellySea({ feedSignal }) {
     if (feedSignal && apiRef.current) apiRef.current.feed(feedSignal.url)
   }, [feedSignal])
 
-  return <div ref={mountRef} className="absolute inset-0" />
+  return <div ref={mountRef} className="absolute inset-0 cat-stage" />
 }
