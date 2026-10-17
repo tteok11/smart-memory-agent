@@ -564,15 +564,8 @@ body {
   animation: floatIn 0.35s ease-out;
 }
 
-/* 用户小气泡：底色改成实心白，去掉压在文字后面的奶白雾面和彩色弧光
-   （气泡小、字号小，半透明弧光会让内容发花看不清），只在边缘留一点弧光的暗示 */
-.user-chat-bubble {
-  background:
-    radial-gradient(30% 30% at 18% 12%, rgba(94, 214, 187, 0.30), rgba(94, 214, 187, 0) 70%),
-    radial-gradient(26% 26% at 84% 14%, rgba(255, 175, 210, 0.26), rgba(255, 175, 210, 0) 70%),
-    radial-gradient(30% 30% at 80% 84%, rgba(196, 140, 235, 0.26), rgba(196, 140, 235, 0) 70%),
-    linear-gradient(#ffffff, #ffffff);
-}
+/* 用户气泡：和呼噜呼噜的回复气泡用完全同一套肥皂泡质感，不再单独铺实心白底。
+   小气泡里文字区域更集中，靠文字颜色/投影保可读性（见 .user-bubble-scroll） */
 
 /* 圆内文字的布局容器：绝对居中，宽高由 JS 按「距圆边 ≥0.8cm」算好后内联给出 */
 .chat-bubble-inner {
