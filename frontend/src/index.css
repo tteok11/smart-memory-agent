@@ -546,18 +546,22 @@ body {
   content: none;
 }
 
-/* 对话气泡：去掉奶白雾面（半透明白径向渐变会压在文字后面发白），
-   只留三段彩色弧光，文字直接落在薄荷背景上 */
+/* 对话气泡：颜色更深、更实（保证文字可读），仍保留肥皂泡的弧光 */
 .soap-bubble--chat {
   /* 尺寸过渡的那几十毫秒里，文字也绝不越出圆边（硬裁切兜底） */
   overflow: hidden;
   background:
-    radial-gradient(42% 42% at 29% 24%, rgba(94, 214, 187, 0.5), rgba(94, 214, 187, 0) 72%),
-    radial-gradient(36% 36% at 76% 20%, rgba(255, 175, 210, 0.4), rgba(255, 175, 210, 0) 70%),
-    radial-gradient(46% 46% at 72% 76%, rgba(196, 140, 235, 0.4), rgba(196, 140, 235, 0) 72%);
+    radial-gradient(42% 42% at 29% 24%, rgba(94, 214, 187, 0.78), rgba(94, 214, 187, 0) 72%),
+    radial-gradient(36% 36% at 76% 20%, rgba(255, 175, 210, 0.62), rgba(255, 175, 210, 0) 70%),
+    radial-gradient(46% 46% at 72% 76%, rgba(196, 140, 235, 0.62), rgba(196, 140, 235, 0) 72%),
+    radial-gradient(circle at 50% 50%,
+      rgba(255, 255, 255, 0.6) 0%,
+      rgba(255, 255, 255, 0.76) 56%,
+      rgba(255, 255, 255, 0.92) 84%,
+      rgba(255, 255, 255, 0.78) 100%);
   border: 2px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    inset 0 0 18px rgba(255, 255, 255, 0.45),
+    inset 0 0 22px rgba(255, 255, 255, 0.8),
     0 10px 32px rgba(60, 160, 140, 0.2);
   animation: floatIn 0.35s ease-out;
 }
