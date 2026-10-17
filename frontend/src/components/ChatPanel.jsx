@@ -1,28 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import JellySea from './JellySea'
+import BubbleField from './BubbleField'
 
-// 正面情绪 -> 这些食物是"养料"（电子宠物的能量来源）
-const POSITIVE_FOODS = [
+// 美食 = 养料：不管什么情绪，呼噜呼噜都当饭吃（电子宠物的能量来源）
+// 完整清单在 /assets/food/manifest.json（165+ 张抠好的贴纸），加载失败时回退到内置 5 个
+const FOODS_FALLBACK = [
   '/assets/food/food_6.png', // 纸杯蛋糕
   '/assets/food/food_4.png', // 草莓蛋糕
   '/assets/food/food_5.png', // 松饼
   '/assets/food/food_7.png', // 面包果蔬篮
   '/assets/food/food_3.png', // 冰淇淋碗
 ]
-const GARBAGE = '/assets/garbage_bags.png' // 负面情绪 -> 垃圾袋
-const CHILI = '/assets/chili.png'          // 愤怒 -> 辣椒
 
 const ENERGY_START = 50   // 每次进入程序：能量 50%
 const ENERGY_PER_CHAT = 10 // 每聊天一次：+10%，满 100% 封顶
 
 const rand = (arr) => arr[Math.floor(Math.random() * arr.length)]
 
-function foodFor(emotion) {
-  if (emotion === 'positive') return rand(POSITIVE_FOODS)
-  if (emotion === 'angry') return CHILI
-  if (emotion === 'negative') return GARBAGE
-  return null // neutral：只冒泡泡
+// 识别到任何情绪都投喂美食
+function makeFoodPicker() {
+  const pool = { list: FOODS_FALLBACK }
+  fetch('/assets/food/manifest.json')
+    .then(r => r.json())
+    .then(files => {
+      if (Array.isArray(files) && files.length) {
+        pool.list = files.map(f => `/assets/food/${f}`)
+      }
+    })
+    .catch(() => { /* 清单拿不到就用内置 5 个 */ })
+  return () => rand(pool.list)
 }
+const foodFor = makeFoodPicker()
 
 // 逐块解析后端推来的 SSE。fetch 每次给到的片段不保证是完整事件，
 // 所以拿缓冲区攒着，按空行切分出完整帧再处理。
@@ -51,12 +59,66 @@ async function consumeSSE(res, onEvent) {
   }
 }
 
+/**
+ * ChatBubble —— 对话用的肥皂泡（比装饰气泡更深、更实）
+ * - 圆形气泡：直径随文字长度分档，长文本在圆内滚动
+ * - draggable=true 时可以拖走，松手 3 秒后弹回原位
+ */
+function ChatBubble({ diameter, style, className = '', draggable = false, onScrollTip, children }) {
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const [dragging, setDragging] = useState(false)
+  const dragInfo = useRef(null)
+  const snapTimer = useRef(null)
+
+  const onPointerDown = (e) => {
+    if (!draggable || e.button !== 0) return
+    dragInfo.current = { sx: e.clientX - offset.x, sy: e.clientY - offset.y }
+    setDragging(true)
+    clearTimeout(snapTimer.current)
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+  const onPointerMove = (e) => {
+    if (!dragInfo.current) return
+    setOffset({ x: e.clientX - dragInfo.current.sx, y: e.clientY - dragInfo.current.sy })
+  }
+  const onPointerUp = () => {
+    if (!dragInfo.current) return
+    dragInfo.current = null
+    setDragging(false)
+    // 3 秒后弹回原位
+    clearTimeout(snapTimer.current)
+    snapTimer.current = setTimeout(() => setOffset({ x: 0, y: 0 }), 3000)
+  }
+  useEffect(() => () => clearTimeout(snapTimer.current), [])
+
+  const still = !dragging && (offset.x !== 0 || offset.y !== 0)
+
+  return (
+    <div
+      className={`soap-bubble soap-bubble--chat ${className} ${draggable ? 'is-draggable' : ''}`}
+      style={{
+        width: `min(${diameter}px, 72vh, 46vw)`,
+        height: `min(${diameter}px, 72vh, 46vw)`,
+        transform: `translate(${offset.x}px, ${offset.y}px)`,
+        transition: dragging ? 'none' : 'transform 0.7s cubic-bezier(0.34, 1.4, 0.5, 1)',
+        ...style,
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      {children}
+    </div>
+  )
+}
+
 function ChatPanel({ messages, setMessages }) {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [energy, setEnergy] = useState(ENERGY_START)
   const [lastUser, setLastUser] = useState('')            // 用户最近一句话（左侧小气泡）
-  const [lastReply, setLastReply] = useState(null)        // 猫最近回复（右侧云朵气泡）
+  const [lastReply, setLastReply] = useState(null)        // 猫最近回复（右侧气泡）
   const [feedSignal, setFeedSignal] = useState(null)
   const [memoryToast, setMemoryToast] = useState(null)
 
@@ -127,7 +189,7 @@ function ChatPanel({ messages, setMessages }) {
       // 情绪识别结果 -> 喂食 / 涨能量：识别不出情绪时不吃东西、也不加能量
       const emotionDetected = emotion === 'positive' || emotion === 'negative' || emotion === 'angry'
       if (emotionDetected) {
-        const url = foodFor(emotion)
+        const url = foodFor()
         if (url) setFeedSignal({ seq: Date.now(), url })
         // 聊天即喂养：每次识别到情绪 +10%，满格封顶
         setEnergy(e => Math.min(100, e + ENERGY_PER_CHAT))
@@ -140,7 +202,7 @@ function ChatPanel({ messages, setMessages }) {
     } catch (err) {
       // 5xx 多半是后端没起来（前端 dev 代理连不上 localhost:8000 就会回 500）
       const hint = /\b5\d\d\b/.test(err.message)
-        ? '（后端服务没起来？先运行 python server.py，或双击 start-backend.bat）'
+        ? '（后端服务没起来？先运行 python server.py，或双击启动.bat）'
         : ''
       setLastReply({ content: `[请求失败] ${err.message}${hint}`, memory: null })
     } finally {
@@ -155,36 +217,31 @@ function ChatPanel({ messages, setMessages }) {
     }
   }
 
-  // 代码绘制的陶瓷质感思维泡：宽度随文字长短分档，高度由内容自动撑开（文字不会溢出）
-  const CLOUD_TIERS = [
-    { width: 330, fontSize: 15 },
-    { width: 405, fontSize: 15 },
-    { width: 475, fontSize: 16 },
-    { width: 535, fontSize: 16 },
-  ]
+  // 气泡直径随文字长度分档（圆形气泡，长文本圆内滚动）
+  const userText = lastUser || ''
+  const userDia = !userText ? 0
+    : userText.length <= 10 ? 150
+      : userText.length <= 30 ? 215
+        : userText.length <= 70 ? 285
+          : 350
+
   const replyText = lastReply?.content || ''
   const n = replyText.length
-  const tier = !n ? CLOUD_TIERS[1]
-    : n <= 14 ? CLOUD_TIERS[0]
-      : n <= 45 ? CLOUD_TIERS[1]
-        : n <= 100 ? CLOUD_TIERS[2]
-          : CLOUD_TIERS[3]
-  const cloudStyle = {
-    left: '54%',
-    top: '11%',
-    width: `${tier.width}px`,
-    fontSize: `${tier.fontSize}px`,
-    maxHeight: '66vh',
-    padding: `${Math.round(tier.width * 0.14)}px ${Math.round(tier.width * 0.18)}px ${Math.round(tier.width * 0.2)}px ${Math.round(tier.width * 0.18)}px`,
-  }
-  // 文字区高度上限用像素（百分比在不定高容器里无法解析，会导致溢出）
-  const textMaxH = Math.max(120, Math.round(window.innerHeight * 0.66 - tier.width * 0.34))
+  const replyDia = !n ? 300
+    : n <= 14 ? 280
+      : n <= 45 ? 360
+        : n <= 100 ? 440
+          : 520
+  // 圆内文字区的可用高度：圆的内接区域 ≈ 直径的 0.62
+  const replyTextMaxH = Math.round(Math.min(replyDia, window.innerHeight * 0.72, window.innerWidth * 0.46) * 0.62)
 
   return (
     <div className="ocean-stage">
-      {/* 天空渐变（Three.js canvas 是透明的，这个垫底） */}
-      <div className="absolute inset-0 ocean-sky" />
-      {/* 果冻海 3D 场景 */}
+      {/* 薄荷色背景 */}
+      <div className="absolute inset-0 mint-sky" />
+      {/* 漂浮肥皂泡：可拖动、碰撞、可戳破 */}
+      <BubbleField count={15} />
+      {/* 白猫（已无海，只剩猫和它的食物） */}
       <JellySea feedSignal={feedSignal} />
 
       {/* 能量条（圆角胶囊滑杆风，百分比在上，居中悬于猫头顶正上方；满格变梦幻蓝紫） */}
@@ -210,21 +267,28 @@ function ChatPanel({ messages, setMessages }) {
         </div>
       )}
 
-      {/* 用户最近一句话：左侧小气泡（过长时内部滚动，不再向下顶出可视区） */}
+      {/* 用户最近一句话：左侧小气泡（可拖走，3 秒后弹回；过长时圆内滚动） */}
       {lastUser && (
-        <div className="absolute z-20 user-side-bubble" style={{ left: '4%', top: '34%' }}>
-          <div
-            ref={userBubbleRef}
-            className="user-bubble-scroll"
-            onScroll={syncBubbleTip}
-          >
-            {lastUser}
+        <ChatBubble
+          draggable
+          diameter={userDia}
+          className="user-chat-bubble"
+          style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 30 }}
+        >
+          <div className="chat-bubble-inner">
+            <div
+              ref={userBubbleRef}
+              className="user-bubble-scroll"
+              onScroll={syncBubbleTip}
+            >
+              {lastUser}
+            </div>
+            {userBubbleTip && <span className="user-bubble-fade" aria-hidden="true" />}
           </div>
-          {userBubbleTip && <span className="user-bubble-fade" aria-hidden="true" />}
-        </div>
+        </ChatBubble>
       )}
 
-      {/* 猫名牌：贴在猫脚下方的水面上 */}
+      {/* 猫名牌：贴在猫脚下方 */}
       <div className="absolute z-20 cat-name-tag" style={{ left: '38.7%', top: '72%', transform: 'translateX(-50%)' }}>
         <span className="cat-name-paw">🐾</span> 呼噜呼噜
       </div>
@@ -233,28 +297,33 @@ function ChatPanel({ messages, setMessages }) {
       <span className="cloud-tail cloud-tail-1" />
       <span className="cloud-tail cloud-tail-2" />
 
-      {/* 猫回复：陶瓷质感思维泡（代码绘制，大小随文字长短变化） */}
-      <div className="cloud-bubble" style={cloudStyle}>
-        <div className="cloud-text" style={{ maxHeight: `${textMaxH}px` }}>
-          {lastReply?.content ? (
-            <>
-              {lastReply.content.replace(/\*\*/g, '').replace(/^#+\s/gm, '')}
-              {loading && <span className="stream-caret" />}
-            </>
-          ) : loading ? (
-            <span className="inline-flex gap-1 justify-center py-2">
-              <i className="typing-dot" /><i className="typing-dot" /><i className="typing-dot" />
-            </span>
-          ) : (
-            '跟呼噜呼噜说说话吧～'
-          )}
-          {lastReply?.memory && lastReply.memory !== '无新记忆' && (
-            <p className="float-bubble-memory">🧠 {lastReply.memory}</p>
-          )}
+      {/* 猫回复：肥皂泡（固定位置，不拖动、不可爆破；长文本圆内滚动） */}
+      <ChatBubble
+        diameter={replyDia}
+        style={{ position: 'absolute', left: '54%', top: '11%', zIndex: 30 }}
+      >
+        <div className="chat-bubble-inner">
+          <div className="cloud-text" style={{ maxHeight: `${replyTextMaxH}px` }}>
+            {lastReply?.content ? (
+              <>
+                {lastReply.content.replace(/\*\*/g, '').replace(/^#+\s/gm, '')}
+                {loading && <span className="stream-caret" />}
+              </>
+            ) : loading ? (
+              <span className="inline-flex gap-1 justify-center py-2">
+                <i className="typing-dot" /><i className="typing-dot" /><i className="typing-dot" />
+              </span>
+            ) : (
+              '跟呼噜呼噜说说话吧～'
+            )}
+            {lastReply?.memory && lastReply.memory !== '无新记忆' && (
+              <p className="float-bubble-memory">🧠 {lastReply.memory}</p>
+            )}
+          </div>
         </div>
-      </div>
+      </ChatBubble>
 
-      {/* 输入区 */}
+      {/* 输入区 + 小贴士 */}
       <div className="absolute inset-x-0 bottom-5 z-20 px-6">
         <div className="max-w-2xl mx-auto sea-input-wrap">
           <textarea
@@ -274,6 +343,7 @@ function ChatPanel({ messages, setMessages }) {
             {loading ? '…' : '➤'}
           </button>
         </div>
+        <p className="bubble-tip">tip：戳一戳漂浮的气泡，给发呆的间隙添点小乐趣</p>
       </div>
     </div>
   )

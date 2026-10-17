@@ -75,8 +75,9 @@ body {
   height: 100%;
   overflow: hidden;
 }
-.ocean-sky {
-  background: linear-gradient(180deg, #e8f7ff 0%, #c9ecfc 45%, #a8ddf6 100%);
+/* 薄荷色背景（参考视频底色：清透的浅薄荷绿） */
+.mint-sky {
+  background: linear-gradient(180deg, #d8f3ed 0%, #c9ece4 55%, #bfe4da 100%);
 }
 
 .sea-hint {
@@ -341,16 +342,20 @@ body {
   pointer-events: auto;
 }
 
-/* 思维泡的小尾巴：固定尺寸 + 固定位置（相对整个对话舞台），从猫头引向大气泡 */
+/* 思维泡的小尾巴：换成肥皂泡质感（对话相关，用深色版），固定不动 */
 .cloud-tail {
   position: absolute;
-  z-index: 19;
+  z-index: 30;
   border-radius: 50%;
-  background: radial-gradient(115% 110% at 32% 24%, #ffffff 0%, #f7fafc 42%, #dde5ec 100%);
+  background:
+    radial-gradient(42% 42% at 29% 24%, rgba(94, 214, 187, 0.75), rgba(94, 214, 187, 0) 72%),
+    radial-gradient(38% 38% at 74% 20%, rgba(255, 175, 210, 0.6), rgba(255, 175, 210, 0) 70%),
+    radial-gradient(46% 46% at 72% 76%, rgba(196, 140, 235, 0.6), rgba(196, 140, 235, 0) 72%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.82) 58%, rgba(255, 255, 255, 0.95) 84%, rgba(255, 255, 255, 0.82) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    inset 4px 5px 10px rgba(255, 255, 255, 0.95),
-    inset -6px -8px 14px rgba(146, 166, 184, 0.42),
-    0 8px 16px rgba(25, 80, 120, 0.16);
+    inset 0 0 8px rgba(255, 255, 255, 0.85),
+    0 4px 12px rgba(60, 160, 140, 0.16);
   pointer-events: none;
 }
 /* 靠近大气泡的一颗（圆心定位：沿「猫右眼 -> 气泡」的上升路径，贴着气泡左下） */
@@ -442,9 +447,9 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 28px;
-  border-radius: 0 0 18px 4px;
-  background: linear-gradient(to bottom, rgba(90, 190, 235, 0), rgba(78, 176, 224, 0.96));
+  height: 26px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95));
   pointer-events: none;
   transition: opacity 0.18s ease;
 }
@@ -452,8 +457,137 @@ body {
   content: "▾";
   position: absolute;
   left: 50%;
-  bottom: 3px;
+  bottom: 2px;
   transform: translateX(-50%);
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.9);
+  color: #6fa89d;
+}
+
+/* ============ 薄荷肥皂泡 ============ */
+
+/* 装饰气泡层：覆盖整个对话舞台，气泡各自绝对定位 */
+.bubble-field {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+}
+
+/* 肥皂泡基础质感：近乎透明的水膜 + 左上青绿弧光 + 右上粉 + 右下粉紫弧光 + 白描边 */
+.soap-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background:
+    radial-gradient(42% 42% at 29% 24%, rgba(110, 220, 195, 0.5), rgba(110, 220, 195, 0) 72%),
+    radial-gradient(36% 36% at 76% 20%, rgba(255, 190, 220, 0.42), rgba(255, 190, 220, 0) 70%),
+    radial-gradient(46% 46% at 72% 76%, rgba(206, 160, 240, 0.42), rgba(206, 160, 240, 0) 72%),
+    radial-gradient(circle at 50% 50%,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.14) 56%,
+      rgba(255, 255, 255, 0.38) 84%,
+      rgba(255, 255, 255, 0.2) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 16px rgba(255, 255, 255, 0.4),
+    0 6px 22px rgba(90, 180, 160, 0.1);
+}
+
+/* 左上白色高光 */
+.soap-bubble::before {
+  content: '';
+  position: absolute;
+  left: 15%;
+  top: 11%;
+  width: 28%;
+  height: 17%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  filter: blur(2px);
+  transform: rotate(-26deg);
+  pointer-events: none;
+}
+
+/* 内侧的小气泡（视频里大气泡内还裹着一颗小的） */
+.soap-bubble::after {
+  content: '';
+  position: absolute;
+  right: 20%;
+  bottom: 24%;
+  width: 26%;
+  height: 26%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.05) 70%);
+  pointer-events: none;
+}
+
+/* 对话气泡：颜色更深、更实（保证文字可读），仍保留肥皂泡的弧光 */
+.soap-bubble--chat {
+  background:
+    radial-gradient(42% 42% at 29% 24%, rgba(94, 214, 187, 0.78), rgba(94, 214, 187, 0) 72%),
+    radial-gradient(36% 36% at 76% 20%, rgba(255, 175, 210, 0.62), rgba(255, 175, 210, 0) 70%),
+    radial-gradient(46% 46% at 72% 76%, rgba(196, 140, 235, 0.62), rgba(196, 140, 235, 0) 72%),
+    radial-gradient(circle at 50% 50%,
+      rgba(255, 255, 255, 0.6) 0%,
+      rgba(255, 255, 255, 0.76) 56%,
+      rgba(255, 255, 255, 0.92) 84%,
+      rgba(255, 255, 255, 0.78) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 0 22px rgba(255, 255, 255, 0.8),
+    0 10px 32px rgba(60, 160, 140, 0.2);
+  animation: floatIn 0.35s ease-out;
+}
+
+/* 圆内文字的布局容器：取内接区域，居中 */
+.chat-bubble-inner {
+  position: absolute;
+  inset: 13%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+.chat-bubble-inner > * {
+  max-width: 100%;
+  min-height: 0;
+}
+
+/* 可拖动的对话气泡 */
+.soap-bubble.is-draggable { cursor: grab; touch-action: none; }
+.soap-bubble.is-draggable:active { cursor: grabbing; }
+
+/* 戳破：先鼓一下再炸开消散 */
+@keyframes bubblePop {
+  0%   { transform: scale(1);    opacity: 1; }
+  38%  { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1.6);  opacity: 0; }
+}
+.bubble-pop {
+  animation: bubblePop 0.3s ease-out forwards !important;
+  pointer-events: none;
+}
+
+/* 重生：从一颗小水珠弹出 */
+@keyframes bubbleSpawn {
+  0%   { transform: scale(0.15); opacity: 0; }
+  70%  { transform: scale(1.1);  opacity: 0.95; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+.bubble-spawn {
+  animation: bubbleSpawn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 输入框上方的小贴士 */
+.bubble-tip {
+  margin: 10px auto 0;
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  color: #5d9086;
+  opacity: 0.8;
+  user-select: none;
 }

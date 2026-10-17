@@ -35,3 +35,7 @@ Thumbs.db
 
 # ===== 本地个人工具（写死了自己的仓库地址，不通用） =====
 推送到GitHub.bat
+
+# 抠图分析产物
+eval/food_cuts/
+eval/video_frames/
