@@ -548,6 +548,8 @@ body {
 
 /* 对话气泡：颜色更深、更实（保证文字可读），仍保留肥皂泡的弧光 */
 .soap-bubble--chat {
+  /* 尺寸过渡的那几十毫秒里，文字也绝不越出圆边（硬裁切兜底） */
+  overflow: hidden;
   background:
     radial-gradient(42% 42% at 29% 24%, rgba(94, 214, 187, 0.78), rgba(94, 214, 187, 0) 72%),
     radial-gradient(36% 36% at 76% 20%, rgba(255, 175, 210, 0.62), rgba(255, 175, 210, 0) 70%),

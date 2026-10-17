@@ -167,6 +167,14 @@ function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className
     [text, font, maxTextW, capDia, extraH],
   )
 
+  // 生长/收缩用不同的节奏：
+  // 流式输出时文字是一个字一个字冒出来的，如果气泡还用 0.45s 缓动去追，
+  // 目标直径每来一个字就被改写一次，永远追不上 —— 看起来就是「文字跑在气泡外面」。
+  // 所以变大时用很短的缓动（紧跟文字），缩小时才慢慢收（换新消息时不突兀）。
+  const prevDia = useRef(geo.dia)
+  const growing = geo.dia > prevDia.current
+  useEffect(() => { prevDia.current = geo.dia }, [geo.dia])
+
   return (
     <div
       className={`soap-bubble soap-bubble--chat ${className} ${draggable ? 'is-draggable' : ''}`}
@@ -174,10 +182,12 @@ function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className
         width: `${geo.dia}px`,
         height: `${geo.dia}px`,
         transform: `translate(${offset.x}px, ${offset.y}px)`,
-        // 拖动时跟手；松手 0.2 秒后用 2s 的缓动慢慢飘回去；尺寸变化平滑过渡
+        // 拖动时跟手；松手 0.2 秒后用 2s 的缓动慢慢飘回去；尺寸变化按方向给节奏
         transition: dragging
           ? 'none'
-          : 'transform 2s cubic-bezier(0.3, 0.75, 0.35, 1), width 0.45s ease, height 0.45s ease',
+          : `transform 2s cubic-bezier(0.3, 0.75, 0.35, 1), `
+            + `width ${growing ? '0.09s' : '0.5s'} cubic-bezier(0.25, 0.8, 0.3, 1), `
+            + `height ${growing ? '0.09s' : '0.5s'} cubic-bezier(0.25, 0.8, 0.3, 1)`,
         ...style,
       }}
       onPointerDown={onPointerDown}
