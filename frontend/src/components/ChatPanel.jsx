@@ -115,12 +115,49 @@ function fitBubbleGeometry(w0, h0, pad, capPx, minDia = 150) {
 }
 
 /**
+ * OverlayScrollbar —— 自绘的侧边滚动条（Edge 的 Fluent 覆盖滚动条会忽略
+ * ::-webkit-scrollbar 自定义样式，所以自己画：轨道 + 圆头滑块，随滚动实时移动）
+ */
+function OverlayScrollbar({ targetRef }) {
+  const [bar, setBar] = useState(null)
+  useEffect(() => {
+    const el = targetRef.current
+    if (!el) return
+    let raf = 0
+    const update = () => {
+      const { scrollHeight, clientHeight, scrollTop } = el
+      if (scrollHeight <= clientHeight + 1) { setBar(null); return }
+      const thumbH = Math.max(26, Math.round(clientHeight * (clientHeight / scrollHeight)))
+      const maxOff = clientHeight - thumbH
+      const y = Math.round((scrollTop / (scrollHeight - clientHeight)) * maxOff)
+      setBar({ h: thumbH, y })
+    }
+    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(update) }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    const ro = new ResizeObserver(onScroll); ro.observe(el)
+    // 流式输出会不断改内容，内容高度变化也要重算滑块
+    const mo = new MutationObserver(onScroll); mo.observe(el, { childList: true, subtree: true, characterData: true })
+    update()
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf)
+    }
+  }, [targetRef])
+  if (!bar) return null
+  return (
+    <span className="bubble-scrollbar" aria-hidden="true">
+      <i style={{ height: `${bar.h}px`, transform: `translateY(${bar.y}px)` }} />
+    </span>
+  )
+}
+
+/**
  * ChatBubble —— 对话用的肥皂泡（比装饰气泡更深、更实）
  * - 直径随文本内容自动伸缩：文本框四角到气泡边缘恒 ≥ 0.8cm
  * - 到达最大直径后文本转为圆内滚动
  * - draggable=true 时可拖走，拖动沿途会撞开装饰气泡，松手 0.2 秒后用 2 秒缓动飘回原位
  */
-function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className = '', draggable = false, hint = false, children }) {
+function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className = '', draggable = false, scrollTargetRef, children }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
   const dragInfo = useRef(null)
@@ -198,9 +235,8 @@ function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className
       {/* 内接文本框：绝对居中，宽高由几何公式给出，保证距圆边 ≥ 0.8cm */}
       <div className="chat-bubble-inner" style={{ width: `${geo.w}px`, height: `${geo.h}px` }}>
         {children}
+        {scrollTargetRef && <OverlayScrollbar targetRef={scrollTargetRef} />}
       </div>
-      {/* 「还能往下滚」的提示：底部双箭头，落在文字框之外的留白里，不压字 */}
-      {hint && <span className="bubble-scroll-hint" aria-hidden="true" />}
     </div>
   )
 }
@@ -241,25 +277,15 @@ function ChatPanel({ messages, setMessages }) {
   const replyCapDia = useCallback(() => Math.max(200, Math.round(Math.min(
     MAX_DIA, window.innerWidth * 0.44, window.innerHeight * 0.8))), [])
 
-  // 用户长消息的气泡：内容超出高度上限时内部可滚动，底部显示向下的小箭头提示
+  // 用户长消息的气泡：内容超出高度上限时内部可滚动（侧边细圆条滚动条）
   const userBubbleRef = useRef(null)
-  const [userScrollHint, setUserScrollHint] = useState(false)
+  const replyContentRef = useRef(null)
 
-  const syncScrollHint = () => {
-    const el = userBubbleRef.current
-    if (!el) return
-    setUserScrollHint(el.scrollHeight - el.clientHeight - el.scrollTop > 6)
-  }
-
-  // 换了一条新消息：回到顶部，让人从头读，并重新判断是否还有下文
+  // 换了一条新消息：回到顶部，让人从头读
   useEffect(() => {
     const el = userBubbleRef.current
     if (!el) return
     el.scrollTop = 0
-    syncScrollHint()
-    const ro = new ResizeObserver(syncScrollHint)
-    ro.observe(el)
-    return () => ro.disconnect()
   }, [lastUser])
 
   const sendMessage = async () => {
@@ -381,14 +407,13 @@ function ChatPanel({ messages, setMessages }) {
           maxTextW={USER_MAX_TEXT_W}
           capDia={userCapDia}
           className="user-chat-bubble"
-          hint={userScrollHint}
+          scrollTargetRef={userBubbleRef}
           style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 2 }}
         >
           <div
             ref={userBubbleRef}
             className="user-bubble-scroll"
             style={{ maxHeight: '100%' }}
-            onScroll={syncScrollHint}
           >
             {lastUser}
           </div>
@@ -412,9 +437,10 @@ function ChatPanel({ messages, setMessages }) {
         maxTextW={REPLY_MAX_TEXT_W}
         capDia={replyCapDia}
         extraH={hasMemory ? 44 : 0}
+        scrollTargetRef={replyContentRef}
         style={{ position: 'absolute', left: '54%', top: '11%', zIndex: 2 }}
       >
-        <div className="cloud-text" style={{ maxHeight: '100%' }}>
+        <div ref={replyContentRef} className="cloud-text" style={{ maxHeight: '100%' }}>
           {lastReply?.content ? (
             <>
               {lastReply.content.replace(/\*\*/g, '').replace(/^#+\s/gm, '')}
