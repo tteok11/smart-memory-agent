@@ -547,6 +547,38 @@ body {
 /* 用户气泡：和呼噜呼噜的回复气泡用完全同一套肥皂泡质感，不再单独铺实心白底。
    小气泡里文字区域更集中，靠文字颜色/投影保可读性（见 .user-bubble-scroll） */
 
+/* 「还能往下滚」的提示：气泡底部一枚淡青色双箭头，落在文字框之外的留白里，
+   轻轻上下浮动；滚到底自动消失（不压文字、不铺白底） */
+.bubble-scroll-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  width: 18px;
+  height: 20px;
+  margin-left: -9px;
+  pointer-events: none;
+  animation: hintBob 1.8s ease-in-out infinite;
+}
+.bubble-scroll-hint::before,
+.bubble-scroll-hint::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-right: 1.8px solid rgba(95, 160, 148, 0.9);
+  border-bottom: 1.8px solid rgba(95, 160, 148, 0.9);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.bubble-scroll-hint::before { top: 2px; opacity: 0.45; }
+.bubble-scroll-hint::after { top: 9px; opacity: 0.9; }
+@keyframes hintBob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(3px); }
+}
+
 /* 圆内文字的布局容器：绝对居中，宽高由 JS 按「距圆边 ≥0.8cm」算好后内联给出 */
 .chat-bubble-inner {
   position: absolute;

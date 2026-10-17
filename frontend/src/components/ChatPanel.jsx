@@ -120,7 +120,7 @@ function fitBubbleGeometry(w0, h0, pad, capPx, minDia = 150) {
  * - 到达最大直径后文本转为圆内滚动
  * - draggable=true 时可拖走，拖动沿途会撞开装饰气泡，松手 0.2 秒后用 2 秒缓动飘回原位
  */
-function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className = '', draggable = false, children }) {
+function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className = '', draggable = false, hint = false, children }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
   const dragInfo = useRef(null)
@@ -199,6 +199,8 @@ function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className
       <div className="chat-bubble-inner" style={{ width: `${geo.w}px`, height: `${geo.h}px` }}>
         {children}
       </div>
+      {/* 「还能往下滚」的提示：底部双箭头，落在文字框之外的留白里，不压字 */}
+      {hint && <span className="bubble-scroll-hint" aria-hidden="true" />}
     </div>
   )
 }
@@ -239,14 +241,25 @@ function ChatPanel({ messages, setMessages }) {
   const replyCapDia = useCallback(() => Math.max(200, Math.round(Math.min(
     MAX_DIA, window.innerWidth * 0.44, window.innerHeight * 0.8))), [])
 
-  // 用户长消息的气泡：内容超出高度上限时内部可滚动（不再叠白色渐隐提示）
+  // 用户长消息的气泡：内容超出高度上限时内部可滚动，底部显示向下的小箭头提示
   const userBubbleRef = useRef(null)
+  const [userScrollHint, setUserScrollHint] = useState(false)
 
-  // 换了一条新消息：回到顶部，让人从头读
+  const syncScrollHint = () => {
+    const el = userBubbleRef.current
+    if (!el) return
+    setUserScrollHint(el.scrollHeight - el.clientHeight - el.scrollTop > 6)
+  }
+
+  // 换了一条新消息：回到顶部，让人从头读，并重新判断是否还有下文
   useEffect(() => {
     const el = userBubbleRef.current
     if (!el) return
     el.scrollTop = 0
+    syncScrollHint()
+    const ro = new ResizeObserver(syncScrollHint)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [lastUser])
 
   const sendMessage = async () => {
@@ -368,12 +381,14 @@ function ChatPanel({ messages, setMessages }) {
           maxTextW={USER_MAX_TEXT_W}
           capDia={userCapDia}
           className="user-chat-bubble"
+          hint={userScrollHint}
           style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 2 }}
         >
           <div
             ref={userBubbleRef}
             className="user-bubble-scroll"
             style={{ maxHeight: '100%' }}
+            onScroll={syncScrollHint}
           >
             {lastUser}
           </div>
