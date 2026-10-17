@@ -63,7 +63,7 @@ async function consumeSSE(res, onEvent) {
 /**
  * ChatBubble —— 对话用的肥皂泡（比装饰气泡更深、更实）
  * - 圆形气泡：直径随文字长度分档，长文本在圆内滚动
- * - draggable=true 时可以拖走，拖动沿途会撞开装饰气泡，松手 0.5 秒后用 2 秒缓动飘回原位
+ * - draggable=true 时可以拖走，拖动沿途会撞开装饰气泡，松手 0.2 秒后用 2 秒缓动飘回原位
  */
 function ChatBubble({ diameter, style, className = '', draggable = false, onScrollTip, children }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -99,9 +99,9 @@ function ChatBubble({ diameter, style, className = '', draggable = false, onScro
     if (!dragInfo.current) return
     dragInfo.current = null
     setDragging(false)
-    // 松手 0.5 秒后开始慢慢飘回原位
+    // 松手 0.2 秒后开始慢慢飘回原位
     clearTimeout(snapTimer.current)
-    snapTimer.current = setTimeout(() => setOffset({ x: 0, y: 0 }), 500)
+    snapTimer.current = setTimeout(() => setOffset({ x: 0, y: 0 }), 200)
   }
   useEffect(() => () => clearTimeout(snapTimer.current), [])
 
@@ -113,7 +113,7 @@ function ChatBubble({ diameter, style, className = '', draggable = false, onScro
         width: `min(${diameter}px, 72vh, 46vw)`,
         height: `min(${diameter}px, 72vh, 46vw)`,
         transform: `translate(${offset.x}px, ${offset.y}px)`,
-        // 拖动时跟手；松手 0.5 秒后用 2s 的缓动慢慢飘回去
+        // 拖动时跟手；松手 0.2 秒后用 2s 的缓动慢慢飘回去
         transition: dragging ? 'none' : 'transform 2s cubic-bezier(0.3, 0.75, 0.35, 1)',
         ...style,
       }}
@@ -281,7 +281,7 @@ function ChatPanel({ messages, setMessages }) {
         </div>
       )}
 
-      {/* 用户最近一句话：左侧小气泡（可拖走，0.5 秒后飘回；过长时圆内滚动） */}
+      {/* 用户最近一句话：左侧小气泡（可拖走，0.2 秒后飘回；过长时圆内滚动） */}
       {lastUser && (
         <ChatBubble
           draggable
@@ -311,7 +311,7 @@ function ChatPanel({ messages, setMessages }) {
       <span className="cloud-tail cloud-tail-1" />
       <span className="cloud-tail cloud-tail-2" />
 
-      {/* 猫回复：肥皂泡（可拖动、会撞开装饰气泡、0.5 秒后慢慢飘回；长文本圆内滚动） */}
+      {/* 猫回复：肥皂泡（可拖动、会撞开装饰气泡、0.2 秒后慢慢飘回；长文本圆内滚动） */}
       <ChatBubble
         draggable
         diameter={replyDia}

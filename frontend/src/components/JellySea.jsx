@@ -85,21 +85,36 @@ export default function JellySea({ feedSignal }) {
     }
 
     // ---------- 泡泡池（白色透明小泡：中心近乎全透、边缘一圈白、带一颗高光） ----------
+    // 注意：只画圆内，圆外保持透明。以前把渐变 fillRect 铺满整张方画布，
+    // 四个角残留白色，Sprite 上就是一个方框。
     const bubbleCanvas = document.createElement('canvas')
-    bubbleCanvas.width = bubbleCanvas.height = 64
+    bubbleCanvas.width = bubbleCanvas.height = 128
     const bctx = bubbleCanvas.getContext('2d')
-    const grad = bctx.createRadialGradient(32, 32, 5, 32, 32, 30)
-    grad.addColorStop(0, 'rgba(255,255,255,0.05)')
-    grad.addColorStop(0.7, 'rgba(255,255,255,0.18)')
-    grad.addColorStop(0.92, 'rgba(255,255,255,0.85)')
-    grad.addColorStop(1, 'rgba(255,255,255,0.45)')
+    const C = 64, R = 61
+    bctx.clearRect(0, 0, 128, 128)
+    const grad = bctx.createRadialGradient(C, C, 6, C, C, R)
+    grad.addColorStop(0, 'rgba(255,255,255,0.04)')
+    grad.addColorStop(0.62, 'rgba(255,255,255,0.16)')
+    grad.addColorStop(0.88, 'rgba(255,255,255,0.72)')
+    grad.addColorStop(0.97, 'rgba(255,255,255,0.55)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')     // 边缘柔和收掉，无硬边
+    bctx.beginPath()
+    bctx.arc(C, C, R, 0, Math.PI * 2)
+    bctx.closePath()
     bctx.fillStyle = grad
-    bctx.fillRect(0, 0, 64, 64)
+    bctx.fill()
+    // 高光：限制在圆内，避免越过圆形轮廓
+    bctx.save()
+    bctx.clip()
     bctx.fillStyle = 'rgba(255,255,255,0.95)'
     bctx.beginPath()
-    bctx.ellipse(22, 20, 8, 5, -0.55, 0, Math.PI * 2)
+    bctx.ellipse(44, 40, 15, 9, -0.55, 0, Math.PI * 2)
     bctx.fill()
+    bctx.restore()
     const bubbleTex = new THREE.CanvasTexture(bubbleCanvas)
+    bubbleTex.generateMipmaps = false
+    bubbleTex.minFilter = THREE.LinearFilter
+    bubbleTex.magFilter = THREE.LinearFilter
     const bubbleMat = new THREE.MeshBasicMaterial({
       map: bubbleTex, transparent: true, opacity: 0.9, depthWrite: false,
     })

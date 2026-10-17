@@ -15,23 +15,33 @@ const MAX_R = 110     // 最大半径
 const POP_RESPAWN_MIN = 2200 // 爆破后重生等待（ms）
 const POP_RESPAWN_MAX = 4200
 
+// ---- 台球式手感参数 ----
+const FRICTION = 320       // 恒定摩擦减速度 px/s²（看得见「慢慢停下」这一段）
+const DRAG = 0.75          // 线性阻尼（速度越快掉得越多，像在介质里）
+const RESTITUTION = 0.86   // 碰撞恢复系数：撞完留一点势能，不是完全弹开
+const WALL_BOUNCE = 0.45   // 撞墙损失更多
+const MAX_SPEED = 900      // 速度上限，避免穿透
+const STOP_SPEED = 3       // 低于这个速度直接判定停下，不会永远蠕动
+
 // 生成一颗气泡的物理数据
 function makeBubble(w, h, r) {
-  const speed = 2.5 + Math.random() * 7   // 漂得慢一点，看着有分量
+  const wander = 1.2 + Math.random() * 2.6   // 环境漂移：极慢，只负责「活着」
   const dir = Math.random() * Math.PI * 2
   return {
     x: r + Math.random() * (w - r * 2),
     y: r + Math.random() * (h - r * 2),
-    vx: Math.cos(dir) * speed,
-    vy: Math.sin(dir) * speed,
+    vx: 0, vy: 0,                             // 撞击产生的速度（受摩擦）
+    wx: Math.cos(dir) * wander,               // 永远不被摩擦吃掉的环境漂移
+    wy: Math.sin(dir) * wander,
+    mass: Math.max(0.12, (r / 42) ** 2),      // 质量 ∝ 体积：大气泡沉稳，小气泡轻飘
     phase: Math.random() * Math.PI * 2,
-    bobAmp: 3 + Math.random() * 5,   // 每颗气泡有自己的呼吸浮动幅度
   }
 }
 
 function BubbleField({ count = 15 }) {
   const wrapRef = useRef(null)
-  const elRefs = useRef([])      // 每颗气泡的 DOM
+  const elRefs = useRef([])      // 每颗气泡的 DOM（负责质感与爆破缩放动画）
+  const slotRefs = useRef([])    // 每颗气泡的定位层（只做 translate，不被动画覆盖）
   const physRef = useRef([])     // 物理数据
   const stageRef = useRef({ w: 0, h: 0 })
   // 阶段：alive | popping | gone。用 data-phase 记在 DOM 上，避免高频 setState
@@ -74,33 +84,37 @@ function BubbleField({ count = 15 }) {
       rafId = requestAnimationFrame(tick)
       const dt = Math.min(0.05, (now - lastT) / 1000)
       lastT = now
-      const t = now / 1000
       const list = physRef.current
 
-      // ---- 漂移 + 边界反弹 ----
+      // ---- 位移：环境漂移 + 撞击速度；撞击速度按摩擦衰减 ----
       for (let i = 0; i < list.length; i++) {
         const b = list[i]
         const el = elRefs.current[i]
         if (!el || el.dataset.phase !== 'alive') continue
         const r = el.offsetWidth / 2 || MIN_R
 
-        // 轻微的呼吸浮动叠加在速度上，让静止时也是活的
-        b.x += (b.vx + Math.sin(t * 0.7 + b.phase) * b.bobAmp) * dt
-        b.y += (b.vy + Math.cos(t * 0.55 + b.phase * 1.3) * b.bobAmp * 0.7) * dt
+        b.x += (b.wx + b.vx) * dt
+        b.y += (b.wy + b.vy) * dt
 
-        // 水的阻尼：速度按指数衰减，被撞出去的气泡会滑行一段再慢慢停下，
-        // 感觉是「有质量的东西在介质里运动」而不是永动机
-        const damp = Math.exp(-1.4 * dt)
-        b.vx *= damp
-        b.vy *= damp
+        // 摩擦：恒定减速度（√ 看得见的滑行）+ 轻微线性阻尼
+        // 这样被撞飞的气泡会先快、再明显变慢、最后停住，像台球在台呢上滑
+        const sp = Math.hypot(b.vx, b.vy)
+        if (sp > 0) {
+          let ns = sp * Math.exp(-DRAG * dt) - FRICTION * dt
+          if (ns < STOP_SPEED) ns = 0
+          const k = ns / sp
+          b.vx *= k
+          b.vy *= k
+        }
 
-        if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx) }
-        if (b.x > stage.w - r) { b.x = stage.w - r; b.vx = -Math.abs(b.vx) }
-        if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy) }
-        if (b.y > stage.h - r) { b.y = stage.h - r; b.vy = -Math.abs(b.vy) }
+        if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx) * WALL_BOUNCE; b.wx = Math.abs(b.wx) }
+        if (b.x > stage.w - r) { b.x = stage.w - r; b.vx = -Math.abs(b.vx) * WALL_BOUNCE; b.wx = -Math.abs(b.wx) }
+        if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy) * WALL_BOUNCE; b.wy = Math.abs(b.wy) }
+        if (b.y > stage.h - r) { b.y = stage.h - r; b.vy = -Math.abs(b.vy) * WALL_BOUNCE; b.wy = -Math.abs(b.wy) }
       }
 
-      // ---- 圆形碰撞：位置对半推开，法向速度做衰减交换 ----
+      // ---- 圆形碰撞：按质量分配冲量（台球模型）----
+      // 轻的撞上重的：小的飞出去、大的几乎不动；速度按法向相对速度决定
       for (let i = 0; i < list.length; i++) {
         const bi = list[i]
         const ei = elRefs.current[i]
@@ -116,40 +130,86 @@ function BubbleField({ count = 15 }) {
           const min = ri + rj
           if (dist >= min) continue
           const nx = dx / dist, ny = dy / dist
-          const overlap = (min - dist) / 2
-          // 拖拽中的气泡更"重"：自己不动，把对方全推走
           const iDrag = dragRef.current?.i === i
           const jDrag = dragRef.current?.i === j
-          const pushI = jDrag ? 0 : iDrag ? 0 : overlap
-          const pushJ = iDrag ? 0 : jDrag ? 0 : overlap
-          bi.x -= nx * pushI; bi.y -= ny * pushI
-          bj.x += nx * pushJ; bj.y += ny * pushJ
+          const mi = bi.mass, mj = bj.mass
+          const total = mi + mj
+
+          // 位置分离：按质量反比，重的一侧让得少
+          const pen = min - dist
+          if (!iDrag) { bi.x -= nx * pen * (mj / total); bi.y -= ny * pen * (mj / total) }
+          if (!jDrag) { bj.x += nx * pen * (mi / total); bj.y += ny * pen * (mi / total) }
+
+          const rel = (bi.vx - bj.vx) * nx + (bi.vy - bj.vy) * ny
+          if (rel <= 0) continue
+
           if (iDrag || jDrag) {
-            // 拖拽气泡把速度传给对方（撞飞感）
-            const rel = (bi.vx - bj.vx) * nx + (bi.vy - bj.vy) * ny
-            if (rel > 0) {
-              bj.vx += nx * rel * 1.4; bj.vy += ny * rel * 1.4
-            }
+            // 被手拖着的那个是「无限质量」，另一颗整颗被撞飞
+            const gain = Math.min(1.35, 0.55 + 0.9 * (mi / total + 0.3))
+            if (iDrag) { bj.vx += nx * rel * gain; bj.vy += ny * rel * gain }
+            else { bi.vx -= nx * rel * gain; bi.vy -= ny * rel * gain }
             continue
           }
-          const rel = (bi.vx - bj.vx) * nx + (bi.vy - bj.vy) * ny
-          if (rel > 0) {
-            bi.vx -= nx * rel * 0.8; bi.vy -= ny * rel * 0.8
-            bj.vx += nx * rel * 0.8; bj.vy += ny * rel * 0.8
-          }
+
+          // 标准冲量：J = (1+e)·v_rel / (1/mi + 1/mj)
+          const J = ((1 + RESTITUTION) * rel) / (1 / mi + 1 / mj)
+          bi.vx -= (nx * J) / mi; bi.vy -= (ny * J) / mi
+          bj.vx += (nx * J) / mj; bj.vy += (ny * J) / mj
         }
       }
 
-      // ---- 写回 DOM ----
+      // ---- 限速，避免数值爆炸穿透 ----
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i]
+        const sp = Math.hypot(b.vx, b.vy)
+        if (sp > MAX_SPEED) {
+          const k = MAX_SPEED / sp
+          b.vx *= k
+          b.vy *= k
+        }
+      }
+
+      // ---- 写回 DOM（平移写在定位层上，缩放动画在内层，互不干扰）----
       for (let i = 0; i < list.length; i++) {
         const b = list[i]
         const el = elRefs.current[i]
-        if (!el || el.dataset.phase === 'gone') continue
+        const slot = slotRefs.current[i]
+        if (!el || !slot || el.dataset.phase === 'gone') continue
         const r = el.offsetWidth / 2 || MIN_R
-        el.style.transform = `translate(${b.x - r}px, ${b.y - r}px)`
+        slot.style.transform = `translate3d(${b.x - r}px, ${b.y - r}px, 0)`
       }
     }
     rafId = requestAnimationFrame(tick)
+
+    // ---------- 重生落点：找画面里最空的地方 ----------
+    // 随机撒一批候选点，离其他气泡越远分越高，重生总是去补「空缺」，
+    // 让整体分布保持均衡
+    const findSpawnSpot = (r, selfIdx) => {
+      const margin = r + 10
+      const maxX = Math.max(1, stage.w - margin * 2)
+      const maxY = Math.max(1, stage.h - margin * 2)
+      let best = null
+      for (let k = 0; k < 160; k++) {
+        const x = margin + Math.random() * maxX
+        const y = margin + Math.random() * maxY
+        let nearest = Infinity
+        let crowding = 0
+        for (let i = 0; i < physRef.current.length; i++) {
+          if (i === selfIdx) continue
+          const el = elRefs.current[i]
+          if (!el || el.dataset.phase !== 'alive') continue
+          const b = physRef.current[i]
+          const rr = el.offsetWidth / 2 || MIN_R
+          const clearance = Math.hypot(x - b.x, y - b.y) - r - rr
+          nearest = Math.min(nearest, clearance)
+          crowding += 1 / (1 + Math.max(0, clearance))
+        }
+        // 主要看最近间隙，轻微惩罚扎堆
+        const score = nearest * 1.6 - crowding * 0.6
+        if (!best || score > best.score) best = { x, y, score }
+      }
+      return best || { x: margin, y: margin }
+    }
 
     // ---------- 指针交互：拖动 / 点击爆破 ----------
     const hitTest = (px, py) => {
@@ -211,8 +271,49 @@ function BubbleField({ count = 15 }) {
       } else {
         // 甩出去的惯性做较多衰减：大气泡有分量，不会一甩就飞出屏幕
         const b = physRef.current[d.i]
-        if (b) { b.vx *= 0.35; b.vy *= 0.35 }
+        if (b) { b.vx *= 0.45; b.vy *= 0.45 }
       }
+    }
+
+    // 爆破：冲击波光环 + 白色闪光 + 四散的水滴碎片
+    const spawnBurst = (x, y, r) => {
+      const burst = document.createElement('div')
+      burst.className = 'bubble-burst'
+      burst.style.left = `${x}px`
+      burst.style.top = `${y}px`
+
+      const flash = document.createElement('div')
+      flash.className = 'burst-flash'
+      flash.style.width = `${r * 2.6}px`
+      flash.style.height = `${r * 2.6}px`
+      burst.appendChild(flash)
+
+      const ring = document.createElement('div')
+      ring.className = 'burst-ring'
+      ring.style.width = `${r * 2}px`
+      ring.style.height = `${r * 2}px`
+      ring.style.setProperty('--grow', `${1.9 + Math.random() * 0.5}`)
+      burst.appendChild(ring)
+
+      // 碎片数量随气泡大小走：越大炸得越散
+      const n = Math.round(9 + r / 9)
+      for (let k = 0; k < n; k++) {
+        const ang = (k / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.6
+        const dist = r * (0.85 + Math.random() * 1.15)
+        const size = Math.max(3, r * (0.09 + Math.random() * 0.17))
+        const shard = document.createElement('div')
+        shard.className = 'burst-shard'
+        shard.style.width = `${size}px`
+        shard.style.height = `${size}px`
+        shard.style.setProperty('--dx', `${Math.cos(ang) * dist}px`)
+        shard.style.setProperty('--dy', `${Math.sin(ang) * dist}px`)
+        shard.style.animationDuration = `${0.42 + Math.random() * 0.26}s`
+        shard.style.animationDelay = `${Math.random() * 0.03}s`
+        burst.appendChild(shard)
+      }
+
+      wrap.appendChild(burst)
+      setTimeout(() => burst.remove(), 900)
     }
 
     const pop = (i) => {
@@ -222,14 +323,24 @@ function BubbleField({ count = 15 }) {
       el.classList.add('bubble-pop')
       const b = physRef.current[i]
       if (b) { b.vx = 0; b.vy = 0 }
+      // 在气泡原位炸开
+      const r = el.offsetWidth / 2 || MIN_R
+      spawnBurst(b ? b.x : 0, b ? b.y : 0, r)
       const wait = POP_RESPAWN_MIN + Math.random() * (POP_RESPAWN_MAX - POP_RESPAWN_MIN)
       setTimeout(() => {
         el.classList.remove('bubble-pop')
         el.dataset.phase = 'gone'
-        // 稍后在随机位置以弹出动画重生
+        // 稍后在画面最空的地方以弹出动画重生
         setTimeout(() => {
-          const nb = makeBubble(stage.w, stage.h, el.offsetWidth / 2 || MIN_R)
+          const r = el.offsetWidth / 2 || MIN_R
+          const spot = findSpawnSpot(r, i)
+          const nb = makeBubble(stage.w, stage.h, r)
+          nb.x = spot.x
+          nb.y = spot.y
           physRef.current[i] = nb
+          // 先落位再显示，避免闪回旧位置
+          const slot = slotRefs.current[i]
+          if (slot) slot.style.transform = `translate3d(${nb.x - r}px, ${nb.y - r}px, 0)`
           el.dataset.phase = 'alive'
           el.classList.add('bubble-spawn')
           const clear = () => { el.classList.remove('bubble-spawn'); el.removeEventListener('animationend', clear) }
@@ -280,8 +391,10 @@ function BubbleField({ count = 15 }) {
         // 速度：继承大气泡速度的撞击分量
         const rel = cvx * nx + cvy * ny
         if (rel > 0) {
-          b.vx += nx * rel * 0.9
-          b.vy += ny * rel * 0.9
+          // 按质量分配：小气泡被带飞得多，大气泡只是被推动
+          const gain = Math.min(1.3, 0.55 + 26 / (r + 22))
+          b.vx += nx * rel * gain
+          b.vy += ny * rel * gain
         }
       }
     }
@@ -300,12 +413,14 @@ function BubbleField({ count = 15 }) {
   return (
     <div ref={wrapRef} className="bubble-field">
       {Array.from({ length: count }).map((_, i) => (
-        <div
-          key={i}
-          ref={(el) => { elRefs.current[i] = el }}
-          className="soap-bubble"
-          style={{ cursor: 'grab' }}
-        />
+        // 外层 slot：只负责物理位置（translate），不会被爆破/重生动画的 scale 覆盖
+        <div key={i} ref={(el) => { slotRefs.current[i] = el }} className="bubble-slot">
+          <div
+            ref={(el) => { elRefs.current[i] = el }}
+            className="soap-bubble"
+            style={{ cursor: 'grab' }}
+          />
+        </div>
       ))}
     </div>
   )
