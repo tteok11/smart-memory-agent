@@ -1,0 +1,9 @@
+fastapi>=0.100.0
+uvicorn>=0.23.0
+python-multipart>=0.0.6
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+numpy>=1.26
+torch>=2.2
+sentence-transformers>=2.7
+openai>=1.30

@@ -1,0 +1,34 @@
+# ===== 依赖与环境：体积大且可重新生成，不进版本库 =====
+.venv/
+frontend/node_modules/
+frontend/dist/
+
+# ===== Python 缓存 =====
+__pycache__/
+*.py[cod]
+
+# ===== 日志 =====
+*.log
+
+# ===== 密钥与本地数据 =====
+# 注意：这两个被忽略后，git 回滚不会影响它们，数据是安全的
+# .env 里有 API Key，memory.json 里有个人记忆 + 491 条知识库向量（4MB+），都不进仓库
+.env
+.env.bak*
+memory.json
+memory.json.*
+
+# ===== 本地备份 / 临时文件 =====
+*.bak
+*.tmp
+*.orig
+*.rej
+
+# ===== PyCharm 临时文件 =====
+.idea/workspace.xml
+.idea/shelf/
+.idea/httpRequests/
+
+# ===== 系统 =====
+.DS_Store
+Thumbs.db
