@@ -1,22 +1,25 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * 快递防震气泡膜：铺满舞台的一层透明小气泡，点击/划过可以「按破」，模拟现实捏气泡膜的解压感。
- * - 透明材质：只带一点点青，偏白，薄荷背景能透出来
- * - 单个气泡直径 ≈ 一个中文字（15px）
+ * 快递防震气泡膜：铺满舞台的一层透明气泡，点击/划过可以「按破」，模拟现实捏气泡膜的解压感。
+ * - 透明材质：偏白，薄荷背景能透出来（参考用户提供的透明气泡膜实拍图）
+ * - 排列：六角错排、圆圈几乎相切（同参考图）
+ * - 单个气泡直径 = 「跟呼噜呼噜说说话吧～」占位气泡的直径（213px）
  * - 图层只高于背景（z 0），装饰泡/猫/对话气泡/输入区全在它之上
  * - 已破的气泡留下瘪掉的褶皱痕迹，过一阵子会慢慢重新鼓起来
  * - 按破时有轻微的「啵」声（WebAudio 合成，无外部资源）
  */
 
-const PITCH = 18   // 相邻气泡中心距
-const R = 7.5       // 气泡半径（直径 15px）
+const DIA = 213                                  // 气泡直径（与模型对话占位气泡一致）
+const R = DIA / 2
+const PITCH = Math.round(DIA * 0.97)             // 相邻气泡中心距：几乎相切
+const ROW_H = Math.round(PITCH * 0.866)          // 六角错排的行距
 const RESPAWN_MIN = 26000
 const RESPAWN_MAX = 52000
 
 function makeSprite(draw) {
   const s = document.createElement('canvas')
-  const size = (PITCH + 6) * 2      // 2x 采样保证清晰
+  const size = (DIA + 14) * 2      // 2x 采样保证清晰
   s.width = s.height = size
   draw(s.getContext('2d'), size / 2, size / 2)
   return s
@@ -53,7 +56,7 @@ export default function BubbleWrap() {
       c.beginPath(); c.ellipse(cx - r * 0.3, cy - r * 0.38, r * 0.28, r * 0.18, -0.6, 0, Math.PI * 2); c.fill()
       // 膜的边界
       c.strokeStyle = 'rgba(255,255,255,0.60)'
-      c.lineWidth = 1
+      c.lineWidth = 2.4
       c.beginPath(); c.arc(cx, cy, r - 0.5, 0, Math.PI * 2); c.stroke()
     })
 
@@ -63,7 +66,7 @@ export default function BubbleWrap() {
       c.fillStyle = 'rgba(176,204,198,0.20)'
       c.beginPath(); c.arc(cx, cy, r * 0.96, 0, Math.PI * 2); c.fill()
       c.strokeStyle = 'rgba(255,255,255,0.45)'
-      c.lineWidth = 0.8
+      c.lineWidth = 1.8
       // 几道褶皱弧
       for (let k = 0; k < 4; k++) {
         const a0 = (k / 4) * Math.PI * 2 + 0.4
@@ -82,20 +85,24 @@ export default function BubbleWrap() {
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      cols = Math.ceil(w / PITCH)
-      rows = Math.ceil(h / PITCH)
+      cols = Math.ceil(w / PITCH) + 1      // 错排行会向右多出半格
+      rows = Math.ceil(h / ROW_H) + 1
       draw()
     }
 
+    // 六角错排：奇数行向右偏移半个间距
     const cellCenter = (i) => {
       const col = i % cols
       const row = (i / cols) | 0
-      return { x: col * PITCH + PITCH / 2, y: row * PITCH + PITCH / 2 }
+      return {
+        x: col * PITCH + PITCH / 2 + (row % 2) * (PITCH / 2),
+        y: row * ROW_H + ROW_H / 2,
+      }
     }
 
     const draw = () => {
       ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
-      const size = PITCH + 6
+      const size = DIA + 14
       const now = performance.now()
       // 完好的
       for (let i = 0; i < cols * rows; i++) {
@@ -111,11 +118,11 @@ export default function BubbleWrap() {
         ctx.drawImage(flatSprite, x - size / 2, y - size / 2, size, size)
       }
       // 按破动画：一圈亮环快速扩散 + 高光塌陷
-      anims = anims.filter(a => now - a.t0 < 170)
+      anims = anims.filter(a => now - a.t0 < 190)
       for (const a of anims) {
-        const k = (now - a.t0) / 170
+        const k = (now - a.t0) / 190
         ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`
-        ctx.lineWidth = 1.6
+        ctx.lineWidth = 3
         ctx.beginPath(); ctx.arc(a.x, a.y, R * (0.7 + 0.9 * k), 0, Math.PI * 2); ctx.stroke()
         ctx.strokeStyle = `rgba(224,246,240,${0.4 * (1 - k)})`
         ctx.beginPath(); ctx.arc(a.x, a.y, R * (0.4 + 1.3 * k), 0, Math.PI * 2); ctx.stroke()
@@ -144,7 +151,7 @@ export default function BubbleWrap() {
       if (changed) requestDraw()
     }, 4000)
 
-    // 「啵」一声：正弦下滑 + 极短的音头，音量很轻
+    // 「啵」一声：正弦下滑 + 极短的音头，音量很轻；大泡泡声调更低沉
     const playPop = () => {
       try {
         if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)()
@@ -153,20 +160,32 @@ export default function BubbleWrap() {
         const osc = audio.createOscillator()
         const gain = audio.createGain()
         osc.type = 'sine'
-        osc.frequency.setValueAtTime(460 + Math.random() * 260, t)
-        osc.frequency.exponentialRampToValueAtTime(90, t + 0.07)
-        gain.gain.setValueAtTime(0.09, t)
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08)
+        osc.frequency.setValueAtTime(190 + Math.random() * 130, t)
+        osc.frequency.exponentialRampToValueAtTime(55, t + 0.09)
+        gain.gain.setValueAtTime(0.12, t)
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1)
         osc.connect(gain).connect(audio.destination)
-        osc.start(t); osc.stop(t + 0.09)
+        osc.start(t); osc.stop(t + 0.11)
       } catch { /* 没有音频环境就静默 */ }
     }
 
+    // 命中检测：错排网格，在候选邻居里找距点击点最近的气泡圆心（且在半径内）
     const cellAt = (x, y) => {
-      const col = Math.floor(x / PITCH)
-      const row = Math.floor(y / PITCH)
-      if (col < 0 || row < 0 || col >= cols || row >= rows) return -1
-      return row * cols + col
+      const row0 = Math.floor((y - ROW_H / 2) / ROW_H)
+      let best = -1
+      let bestD = Infinity
+      for (let row = row0 - 1; row <= row0 + 1; row++) {
+        if (row < 0 || row >= rows) continue
+        const col0 = Math.floor((x - PITCH / 2 - (row % 2) * (PITCH / 2)) / PITCH)
+        for (let col = col0 - 1; col <= col0 + 1; col++) {
+          if (col < 0 || col >= cols) continue
+          const i = row * cols + col
+          const c = cellCenter(i)
+          const d = Math.hypot(x - c.x, y - c.y)
+          if (d < bestD) { bestD = d; best = i }
+        }
+      }
+      return bestD <= R ? best : -1
     }
 
     const popAt = (x, y) => {
@@ -193,7 +212,7 @@ export default function BubbleWrap() {
       const x = e.clientX - r.left
       const y = e.clientY - r.top
       const d = Math.hypot(x - lastX, y - lastY)
-      if (d < PITCH * 0.7) return
+      if (d < Math.max(28, PITCH * 0.35)) return
       const steps = Math.min(Math.ceil(d / (PITCH * 0.6)), 12)
       for (let k = 1; k <= steps; k++) {
         popAt(lastX + ((x - lastX) * k) / steps, lastY + ((y - lastY) * k) / steps)
