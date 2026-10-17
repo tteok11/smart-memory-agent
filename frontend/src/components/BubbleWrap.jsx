@@ -1,0 +1,232 @@
+import { useEffect, useRef } from 'react'
+
+/**
+ * 快递防震气泡膜：铺满舞台的一层透明小气泡，点击/划过可以「按破」，模拟现实捏气泡膜的解压感。
+ * - 透明材质：只带一点点青，偏白，薄荷背景能透出来
+ * - 单个气泡直径 ≈ 一个中文字（15px）
+ * - 图层只高于背景（z 0），装饰泡/猫/对话气泡/输入区全在它之上
+ * - 已破的气泡留下瘪掉的褶皱痕迹，过一阵子会慢慢重新鼓起来
+ * - 按破时有轻微的「啵」声（WebAudio 合成，无外部资源）
+ */
+
+const PITCH = 18   // 相邻气泡中心距
+const R = 7.5       // 气泡半径（直径 15px）
+const RESPAWN_MIN = 26000
+const RESPAWN_MAX = 52000
+
+function makeSprite(draw) {
+  const s = document.createElement('canvas')
+  const size = (PITCH + 6) * 2      // 2x 采样保证清晰
+  s.width = s.height = size
+  draw(s.getContext('2d'), size / 2, size / 2)
+  return s
+}
+
+export default function BubbleWrap() {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const canvas = ref.current
+    const ctx = canvas.getContext('2d')
+    let cols = 0
+    let rows = 0
+    let popped = new Map()   // index -> 破掉的时刻
+    let anims = []           // 正在播放的按破动画 {x, y, t0}
+    let raf = 0
+    let pressed = false
+    let lastX = -1e9
+    let lastY = -1e9
+    let audio = null
+
+    // 完好的气泡：透明水膜质感，往白色调、只带一丝青
+    const aliveSprite = makeSprite((c, cx, cy) => {
+      const r = R
+      let g = c.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.08, cx, cy, r)
+      g.addColorStop(0, 'rgba(255,255,255,0.80)')
+      g.addColorStop(0.32, 'rgba(255,255,255,0.22)')
+      g.addColorStop(0.72, 'rgba(240,251,248,0.12)')
+      g.addColorStop(1, 'rgba(255,255,255,0.48)')
+      c.fillStyle = g
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill()
+      // 左上高光点
+      c.fillStyle = 'rgba(255,255,255,0.95)'
+      c.beginPath(); c.ellipse(cx - r * 0.3, cy - r * 0.38, r * 0.28, r * 0.18, -0.6, 0, Math.PI * 2); c.fill()
+      // 膜的边界
+      c.strokeStyle = 'rgba(255,255,255,0.60)'
+      c.lineWidth = 1
+      c.beginPath(); c.arc(cx, cy, r - 0.5, 0, Math.PI * 2); c.stroke()
+    })
+
+    // 破掉的气泡：瘪掉的褶皱圆片
+    const flatSprite = makeSprite((c, cx, cy) => {
+      const r = R
+      c.fillStyle = 'rgba(176,204,198,0.20)'
+      c.beginPath(); c.arc(cx, cy, r * 0.96, 0, Math.PI * 2); c.fill()
+      c.strokeStyle = 'rgba(255,255,255,0.45)'
+      c.lineWidth = 0.8
+      // 几道褶皱弧
+      for (let k = 0; k < 4; k++) {
+        const a0 = (k / 4) * Math.PI * 2 + 0.4
+        c.beginPath()
+        c.arc(cx, cy, r * (0.4 + 0.14 * (k % 2)), a0, a0 + 1.5)
+        c.stroke()
+      }
+      c.strokeStyle = 'rgba(198,224,217,0.50)'
+      c.beginPath(); c.arc(cx, cy, r * 0.96, 0, Math.PI * 2); c.stroke()
+    })
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const w = canvas.clientWidth
+      const h = canvas.clientHeight
+      canvas.width = Math.round(w * dpr)
+      canvas.height = Math.round(h * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      cols = Math.ceil(w / PITCH)
+      rows = Math.ceil(h / PITCH)
+      draw()
+    }
+
+    const cellCenter = (i) => {
+      const col = i % cols
+      const row = (i / cols) | 0
+      return { x: col * PITCH + PITCH / 2, y: row * PITCH + PITCH / 2 }
+    }
+
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
+      const size = PITCH + 6
+      const now = performance.now()
+      // 完好的
+      for (let i = 0; i < cols * rows; i++) {
+        if (popped.has(i)) continue
+        const { x, y } = cellCenter(i)
+        ctx.drawImage(aliveSprite, x - size / 2, y - size / 2, size, size)
+      }
+      // 破掉的（褶皱）
+      for (const [i, t] of popped) {
+        const age = now - t
+        if (age > RESPAWN_MAX) continue    // 交给 respawn 循环处理
+        const { x, y } = cellCenter(i)
+        ctx.drawImage(flatSprite, x - size / 2, y - size / 2, size, size)
+      }
+      // 按破动画：一圈亮环快速扩散 + 高光塌陷
+      anims = anims.filter(a => now - a.t0 < 170)
+      for (const a of anims) {
+        const k = (now - a.t0) / 170
+        ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`
+        ctx.lineWidth = 1.6
+        ctx.beginPath(); ctx.arc(a.x, a.y, R * (0.7 + 0.9 * k), 0, Math.PI * 2); ctx.stroke()
+        ctx.strokeStyle = `rgba(224,246,240,${0.4 * (1 - k)})`
+        ctx.beginPath(); ctx.arc(a.x, a.y, R * (0.4 + 1.3 * k), 0, Math.PI * 2); ctx.stroke()
+      }
+      // 重新鼓起动画：从瘪片渐变成完整气泡
+    }
+
+    const tick = () => {
+      if (anims.length) { draw(); raf = requestAnimationFrame(tick); return }
+      draw()
+      raf = 0
+    }
+    const requestDraw = () => { if (!raf) raf = requestAnimationFrame(tick) }
+
+    // 重新鼓起：把破了很久的气泡悄悄复原
+    const respawnTimer = setInterval(() => {
+      if (!popped.size) return
+      const now = performance.now()
+      let changed = false
+      for (const [i, t] of popped) {
+        if (now - t > RESPAWN_MIN + Math.random() * (RESPAWN_MAX - RESPAWN_MIN)) {
+          popped.delete(i)
+          changed = true
+        }
+      }
+      if (changed) requestDraw()
+    }, 4000)
+
+    // 「啵」一声：正弦下滑 + 极短的音头，音量很轻
+    const playPop = () => {
+      try {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)()
+        if (audio.state === 'suspended') audio.resume()
+        const t = audio.currentTime
+        const osc = audio.createOscillator()
+        const gain = audio.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(460 + Math.random() * 260, t)
+        osc.frequency.exponentialRampToValueAtTime(90, t + 0.07)
+        gain.gain.setValueAtTime(0.09, t)
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08)
+        osc.connect(gain).connect(audio.destination)
+        osc.start(t); osc.stop(t + 0.09)
+      } catch { /* 没有音频环境就静默 */ }
+    }
+
+    const cellAt = (x, y) => {
+      const col = Math.floor(x / PITCH)
+      const row = Math.floor(y / PITCH)
+      if (col < 0 || row < 0 || col >= cols || row >= rows) return -1
+      return row * cols + col
+    }
+
+    const popAt = (x, y) => {
+      const i = cellAt(x, y)
+      if (i < 0 || popped.has(i)) return
+      popped.set(i, performance.now())
+      const { x: cx, y: cy } = cellCenter(i)
+      anims.push({ x: cx, y: cy, t0: performance.now() })
+      playPop()
+      requestDraw()
+    }
+
+    const onPointerDown = (e) => {
+      pressed = true
+      lastX = e.clientX; lastY = e.clientY
+      canvas.setPointerCapture?.(e.pointerId)
+      const r = canvas.getBoundingClientRect()
+      popAt(e.clientX - r.left, e.clientY - r.top)
+    }
+    const onPointerMove = (e) => {
+      if (!pressed) return
+      // 按住拖动 = 手指划过一排，沿路径按破
+      const r = canvas.getBoundingClientRect()
+      const x = e.clientX - r.left
+      const y = e.clientY - r.top
+      const d = Math.hypot(x - lastX, y - lastY)
+      if (d < PITCH * 0.7) return
+      const steps = Math.min(Math.ceil(d / (PITCH * 0.6)), 12)
+      for (let k = 1; k <= steps; k++) {
+        popAt(lastX + ((x - lastX) * k) / steps, lastY + ((y - lastY) * k) / steps)
+      }
+      lastX = x; lastY = y
+    }
+    const onPointerUp = () => { pressed = false }
+
+    canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointermove', onPointerMove)
+    canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointercancel', onPointerUp)
+    const ro = new ResizeObserver(resize)
+    ro.observe(canvas)
+    resize()
+
+    return () => {
+      clearInterval(respawnTimer)
+      ro.disconnect()
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointercancel', onPointerUp)
+      if (raf) cancelAnimationFrame(raf)
+      if (audio) audio.close().catch(() => {})
+    }
+  }, [])
+
+  return (
+    <canvas
+      ref={ref}
+      className="bubble-wrap"
+      style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', zIndex: 0, cursor: 'pointer', touchAction: 'none' }}
+    />
+  )
+}

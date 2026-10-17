@@ -483,6 +483,16 @@ body {
   inset: 0;
   z-index: 1;
   overflow: hidden;
+  /* 容器不挡点击：空白处要能按破下面的气泡膜层 */
+  pointer-events: none;
+}
+.bubble-field .bubble-slot { pointer-events: auto; }
+
+/* 快递防震气泡膜层（canvas，z 0：只高于薄荷背景，其余元素全在其上） */
+.bubble-wrap {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* 每颗装饰气泡的定位层：只承载 translate（物理位置），
