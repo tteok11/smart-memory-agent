@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 /**
  * 快递防震气泡膜：铺满舞台的一层透明气泡，点击/划过可以「按破」，模拟现实捏气泡膜的解压感。
  * - 透明材质：偏白，薄荷背景能透出来（参考用户提供的透明气泡膜实拍图）
- * - 排列：六角错排；气泡之间留 0.3cm 间距；半径比占位气泡小 0.5cm
+ * - 排列：六角错排；任意相邻气泡的圆心距 = 5cm；半径比占位气泡小 0.5cm
  * - 图层只高于背景（z 0），装饰泡/猫/对话气泡/输入区全在它之上
  * - 已破的气泡留下瘪掉的褶皱痕迹，过一阵子会慢慢重新鼓起来
  * - 按破时有轻微的「啵」声（WebAudio 合成，无外部资源）
@@ -11,10 +11,9 @@ import { useEffect, useRef } from 'react'
 
 const CM = 37.795                                 // 96dpi 下 1cm 的 CSS 像素数
 const BASE_DIA = 213                              // 基准：模型对话占位气泡的直径
-const GAP = 0.3 * CM                              // 气泡之间的间距 0.3cm
 const R = BASE_DIA / 2 - 0.5 * CM                 // 半径比占位气泡小 0.5cm
-const PITCH = Math.round(2 * R + GAP)             // 相邻气泡中心距 = 直径 + 间距
-const ROW_H = Math.round(PITCH * 0.866)           // 六角错排的行距（对角间距与横向一致）
+const PITCH = Math.round(5 * CM)                  // 相邻气泡圆心距 = 5cm（横向与斜向一致）
+const ROW_H = Math.round(PITCH * 0.866)           // 六角错排的行距 = PITCH * sin60°
 const RESPAWN_MIN = 26000
 const RESPAWN_MAX = 52000
 const REFILL_DUR = 700                            // 整版重铺（从中部向外鼓起来）的时长
