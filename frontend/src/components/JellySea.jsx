@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import catBounds from './catBounds'
 
 /**
  * BubbleWorld —— 薄荷色背景上的白猫舞台
@@ -162,6 +163,7 @@ export default function JellySea({ feedSignal }) {
     function perfT() { return clock.getElapsedTime() - t0 }
 
     let rafId
+    let lastBoundsT = -1
     const animate = () => {
       rafId = requestAnimationFrame(animate)
       const t = perfT()
@@ -216,6 +218,19 @@ export default function JellySea({ feedSignal }) {
       camera.position.x += (mouse.x * 1.1 - camera.position.x) * 0.02
       camera.position.y += (11.4 - mouse.y * 0.6 - camera.position.y) * 0.02
       camera.lookAt(0, 3.0, 0)
+
+      // 把猫的左右缘投影到屏幕坐标（节流 ~200ms），供气泡层限定最大直径，
+      // 保证用户气泡不会被猫盖住。
+      // 注意 sprite 贴图四周有透明留白：可见猫只占 sprite 宽度的 24.8% ~ 75.2%
+      if (t - lastBoundsT > 0.2) {
+        lastBoundsT = t
+        const w = mount.clientWidth, h = mount.clientHeight
+        const vL = new THREE.Vector3(cat.position.x - 0.252 * CAT_SCALE, cat.position.y, 0).project(camera)
+        const vR = new THREE.Vector3(cat.position.x + 0.252 * CAT_SCALE, cat.position.y, 0).project(camera)
+        catBounds.left = (vL.x * 0.5 + 0.5) * w
+        catBounds.right = (vR.x * 0.5 + 0.5) * w
+        catBounds.w = w
+      }
 
       renderer.render(scene, camera)
     }

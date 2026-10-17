@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import JellySea from './JellySea'
 import BubbleField from './BubbleField'
 import bridge from './bubbleBridge'
+import catBounds from './catBounds'
 
 // 美食 = 养料：不管什么情绪，呼噜呼噜都当饭吃（电子宠物的能量来源）
 // 完整清单在 /assets/food/manifest.json（165+ 张抠好的贴纸），加载失败时回退到内置 5 个
@@ -63,7 +64,7 @@ async function consumeSSE(res, onEvent) {
 // ================= 气泡几何 =================
 // 文本与气泡边缘的最小距离：0.8cm（96dpi 下 ≈ 30.2px）
 const EDGE_PAD = 30.24
-// 气泡直径的绝对上限（再往上就该滚动了）
+// 气泡直径的绝对上限
 const MAX_DIA = 560
 // 文本排版宽度上限
 const USER_MAX_TEXT_W = () => Math.min(300, window.innerWidth * 0.34)
@@ -119,7 +120,7 @@ function fitBubbleGeometry(w0, h0, pad, capPx, minDia = 150) {
  * - 到达最大直径后文本转为圆内滚动
  * - draggable=true 时可拖走，拖动沿途会撞开装饰气泡，松手 0.2 秒后用 2 秒缓动飘回原位
  */
-function ChatBubble({ text, font, maxTextW, extraH = 0, style, className = '', draggable = false, children }) {
+function ChatBubble({ text, font, maxTextW, capDia, extraH = 0, style, className = '', draggable = false, children }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
   const dragInfo = useRef(null)
@@ -161,10 +162,9 @@ function ChatBubble({ text, font, maxTextW, extraH = 0, style, className = '', d
   const geo = useMemo(
     () => {
       const { w, h } = measureText(text, font, maxTextW())
-      const cap = Math.round(Math.min(MAX_DIA, window.innerHeight * 0.72, window.innerWidth * 0.46))
-      return fitBubbleGeometry(w, h + extraH, EDGE_PAD, cap)
+      return fitBubbleGeometry(w, h + extraH, EDGE_PAD, capDia())
     },
-    [text, font, maxTextW, extraH],
+    [text, font, maxTextW, capDia, extraH],
   )
 
   return (
@@ -201,6 +201,33 @@ function ChatPanel({ messages, setMessages }) {
   const [lastReply, setLastReply] = useState(null)        // 猫最近回复（右侧气泡）
   const [feedSignal, setFeedSignal] = useState(null)
   const [memoryToast, setMemoryToast] = useState(null)
+
+  // 猫左缘的屏幕坐标（每 300ms 同步一次；猫随视差缓慢漂移，气泡上限跟着微调）
+  const [catLeft, setCatLeft] = useState(Infinity)
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCatLeft(prev => (Math.abs(catBounds.left - prev) > 4 ? catBounds.left : prev))
+    }, 300)
+    return () => clearInterval(id)
+  }, [])
+
+  // 直径上限按「不被猫盖住」倒推：
+  // 用户气泡锚在 left 4% / top 34%。猫会随鼠标视差左右漂移，不能写死比例 ——
+  // JellySea 把猫的左右缘实时投影成屏幕坐标写进 catBounds，这里读取：
+  // 上限 = 猫左缘 − 气泡锚点(4% 舞台宽) − 16px 余量；猫的位置还没量到时退回固定比例。
+  const userCapDia = useCallback(() => {
+    const stageW = catBounds.w
+    let cap
+    if (stageW && isFinite(catBounds.left)) {
+      cap = catBounds.left - stageW * 0.04 - 16
+    } else {
+      cap = Math.min(MAX_DIA, window.innerWidth * 0.23)
+    }
+    return Math.max(170, Math.round(Math.min(MAX_DIA, cap, window.innerHeight * 0.54)))
+  }, [catLeft])
+  // 回复气泡锚在 left 54% / top 11%：向右留到屏幕边，向下留到底部
+  const replyCapDia = useCallback(() => Math.max(200, Math.round(Math.min(
+    MAX_DIA, window.innerWidth * 0.44, window.innerHeight * 0.8))), [])
 
   // 用户长消息的气泡：内容超出高度上限时内部可滚动，并显示「下面还有」的渐隐提示
   const userBubbleRef = useRef(null)
@@ -340,6 +367,7 @@ function ChatPanel({ messages, setMessages }) {
           text={userText}
           font={FONT_USER}
           maxTextW={USER_MAX_TEXT_W}
+          capDia={userCapDia}
           className="user-chat-bubble"
           style={{ position: 'absolute', left: '4%', top: '34%', zIndex: 2 }}
         >
@@ -370,6 +398,7 @@ function ChatPanel({ messages, setMessages }) {
         text={replyText || (loading ? '…' : '跟呼噜呼噜说说话吧～')}
         font={FONT_REPLY}
         maxTextW={REPLY_MAX_TEXT_W}
+        capDia={replyCapDia}
         extraH={hasMemory ? 44 : 0}
         style={{ position: 'absolute', left: '54%', top: '11%', zIndex: 2 }}
       >
