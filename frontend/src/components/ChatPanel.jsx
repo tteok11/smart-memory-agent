@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import JellySea from './JellySea'
 import BubbleField from './BubbleField'
-import BubbleWrap from './BubbleWrap'
 import bridge from './bubbleBridge'
 import catBounds from './catBounds'
 
@@ -343,8 +342,6 @@ function ChatPanel({ messages, setMessages }) {
     <div className="ocean-stage">
       {/* 薄荷色背景 */}
       <div className="absolute inset-0 mint-sky" />
-      {/* 快递防震气泡膜：铺满背景的可按破解压层，只垫在背景之上，其余元素都在它上面 */}
-      <BubbleWrap />
       {/* 漂浮肥皂泡：可拖动、碰撞、可戳破 */}
       <BubbleField count={15} />
       {/* 白猫（已无海，只剩猫和它的食物） */}
