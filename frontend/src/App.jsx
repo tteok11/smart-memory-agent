@@ -19,7 +19,7 @@ function App() {
       <header className="relative bg-white/80 backdrop-blur-md border-b border-white/40 px-6 py-4 flex items-center justify-between z-10">
         <div className="absolute inset-0 bg-gradient-to-r from-indigo-500/5 via-purple-500/5 to-pink-500/5" />
         <h1 className="relative text-xl font-normal bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-          ✦ 智能记忆 Agent
+          ✦ 呼噜呼噜 · 情感陪伴智能体
         </h1>
         <nav className="relative flex gap-1 bg-slate-100/80 rounded-xl p-1">
           {tabs.map(tab => (
