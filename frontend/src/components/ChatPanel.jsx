@@ -477,7 +477,7 @@ function ChatPanel({ messages, setMessages }) {
             {loading ? '…' : '➤'}
           </button>
         </div>
-        <p className="bubble-tip">tip：戳一戳漂浮的气泡，给发呆的间隙添点小乐趣</p>
+        <p className="bubble-tip">tip：气泡可以拖着走，撞到一起会轻轻弹开，戳一戳也有回应——给发呆的间隙添点小乐趣</p>
       </div>
     </div>
   )
